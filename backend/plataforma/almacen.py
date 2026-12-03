@@ -22,8 +22,13 @@ import psycopg
 
 from contratos.alerta import Alerta, CambioEstado, EstadoAlerta, Severidad, TipoAlerta, transicion_valida
 from contratos.api import EventoBitacora, ResultadoSeguimiento, VerificacionResultado
+from contratos.cartera_simulada import CasoCarteraSimulada
+from contratos.churn_simulado import CasoChurnSimulado, EscenarioChurn
 from contratos.consulta import ConsultaRegistrada
+from contratos.cotizaciones import CotizacionSimulada, RestriccionCotizaciones
 from contratos.paquete import DecisionHumana, DecisionPackage, RechazoPrevio, TipoDecision
+from contratos.quiebre_simulado import CasoQuiebreSimulado
+from contratos.retencion_simulada import CasoRetencion
 from contratos.seguimiento import Seguimiento
 from plataforma.persistencia import RepositorioPostgres, serializable
 from vigia.deteccion import Deteccion
@@ -91,6 +96,12 @@ class Almacen:
         self.decisiones: list[dict[str, Any]] = []
         self.hilos: dict[str, str] = {}
         self.trabajos: dict[str, dict[str, Any]] = {}
+        self.cotizaciones: dict[str, CotizacionSimulada] = {}
+        self.restricciones_cotizaciones: dict[str, RestriccionCotizaciones] = {}
+        self.casos_churn_simulado: dict[EscenarioChurn, CasoChurnSimulado] = {}
+        self.casos_cartera_simulada: dict[str, CasoCarteraSimulada] = {}
+        self.casos_quiebre_simulado: dict[str, CasoQuiebreSimulado] = {}
+        self.casos_retencion_simulada: dict[str, CasoRetencion] = {}
         if not self.ejemplos:
             self.alertas.clear(); self.paquetes.clear(); self.consultas.clear()
             self.fecha_simulada = FECHA_INICIO
@@ -101,7 +112,9 @@ class Almacen:
 
     def _snapshot(self):
         return serializable({**{k:getattr(self,k) for k in ('alertas','paquetes','consultas','fecha_simulada',
-            'bitacora','memoria','sandbox','seguimientos','verificaciones','decisiones','hilos','trabajos')},
+            'bitacora','memoria','sandbox','seguimientos','verificaciones','decisiones','hilos','trabajos',
+            'cotizaciones','restricciones_cotizaciones','casos_churn_simulado','casos_cartera_simulada',
+            'casos_quiebre_simulado','casos_retencion_simulada')},
             'fusionadas':sorted(self.fusionadas)})
 
     def _restaurar(self,d):
@@ -112,6 +125,11 @@ class Almacen:
         self.memoria={k:[RechazoPrevio.model_validate(x) for x in v] for k,v in d['memoria'].items()}
         self.seguimientos={k:[Seguimiento.model_validate(x) for x in v] for k,v in d.get('seguimientos',{}).items()}
         self.verificaciones={k:[VerificacionResultado.model_validate(x) for x in v] for k,v in d.get('verificaciones',{}).items()}
+        for nombre, tipo in (('cotizaciones', CotizacionSimulada), ('restricciones_cotizaciones', RestriccionCotizaciones),
+                             ('casos_churn_simulado', CasoChurnSimulado), ('casos_cartera_simulada', CasoCarteraSimulada),
+                             ('casos_quiebre_simulado', CasoQuiebreSimulado),
+                             ('casos_retencion_simulada', CasoRetencion)):
+            setattr(self, nombre, {k: tipo.model_validate(v) for k, v in d.get(nombre, {}).items()})
         self.fusionadas={(TipoAlerta(t),c) for t,c in d.get('fusionadas',[])}
         for k,default in [('sandbox',{}),('decisiones',[]),('hilos',{}),('trabajos',{})]: setattr(self,k,d.get(k,default))
 

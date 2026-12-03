@@ -1,10 +1,13 @@
 """Reinicio real con PostgreSQL; crea y elimina su propia base desechable."""
 import os
 import uuid
+from datetime import date
 from pathlib import Path
 
 import psycopg
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
@@ -13,6 +16,9 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from agentes.orquestador import Orquestador
 from contratos.paquete import DecisionHumana
 from plataforma.almacen import Almacen
+from plataforma.cartera_simulada import crear_router as crear_router_cartera_simulada
+from plataforma.churn_simulado import crear_router as crear_router_churn_simulado
+from plataforma.quiebre_simulado import crear_router as crear_router_quiebre_simulado
 from plataforma.trabajos import procesar_uno
 from tests.falsos import ClaudeFalso, guion_ok
 
@@ -143,3 +149,197 @@ def test_se_reconecta_si_la_base_cierra_la_conexion(base_aislada):
         almacen.registrar('tras_reconectar', None, {})
     assert almacen._repositorio._conexion.info.backend_pid != pid
     assert Almacen(base_aislada).bitacora[-1].tipo == 'tras_reconectar'
+
+
+def test_reinicio_conserva_restriccion_y_cotizacion_aceptada(base_aislada):
+    from contratos.cotizaciones import DatosCotizacion, RegistrarEtapa
+    from plataforma.cotizaciones import SimulacionCotizaciones
+
+    almacen = Almacen(base_aislada)
+    simulacion = SimulacionCotizaciones(almacen)
+    fechas = (date(2026, 2, 2), date(2026, 2, 9))
+    for ident, fecha in zip(("C1", "C2"), fechas):
+        with almacen.transaccion():
+            almacen.fecha_simulada = fecha
+            simulacion.aplicar(ident, RegistrarEtapa(
+                accion="registrar_etapa", usuario="V01", rol="vendedor", etapa="aceptada", fecha_hecho=fecha,
+                datos=DatosCotizacion(segmento="Minoristas", lista_cop=10000, neto_cop=8800, costo_cop=7000),
+                autorizacion_previa="ausente", evidencia="Registro simulado",
+            ))
+
+    nuevo = Almacen(base_aislada)
+    recuperada = SimulacionCotizaciones(nuevo)
+    assert recuperada.estado_vendedor("V01").semanas_con_incidencia == list(fechas)
+    assert recuperada.restriccion("V01").estado == "activa"
+    assert recuperada.restriccion("V01").activa_desde == fechas[1]
+    assert recuperada.obtener("C2").estado_comercial == "aceptada"
+    assert recuperada.obtener("C2").revision_compromiso_pendiente
+    assert nuevo.bitacora_integra()
+
+
+def test_churn_recupera_la_tarea_tras_perder_la_respuesta_y_reiniciar(base_aislada, monkeypatch):
+    almacen = Almacen(base_aislada)
+    with almacen.transaccion():
+        almacen.fecha_simulada = date(2026, 5, 26)
+    app = FastAPI()
+    app.include_router(crear_router_churn_simulado(almacen))
+    cliente = TestClient(app)
+    caso = "/simulacion/churn/C"
+    assert cliente.post(f"{caso}/abrir").status_code == 200
+    assert cliente.post(f"{caso}/eventos", json={"accion": "investigar"}).status_code == 200
+    assert cliente.post(f"{caso}/eventos", json={
+        "accion": "decidir", "version": 1, "decision": "aceptar", "usuario": "comercial.demo",
+        "rol": "comercial", "motivo": "Procede el diagnóstico",
+    }).status_code == 200
+    aplicar = {"accion": "aplicar", "version": 1}
+
+    guardar = almacen._repositorio.guardar
+
+    def interrumpir_antes_de_confirmar(*args):
+        guardar(*args)
+        raise RuntimeError("Interrupción antes de confirmar la transacción")
+
+    with monkeypatch.context() as fallo:
+        fallo.setattr(almacen._repositorio, "guardar", interrumpir_antes_de_confirmar)
+        cliente_con_fallo = TestClient(app, raise_server_exceptions=False)
+        assert cliente_con_fallo.post(f"{caso}/eventos", json=aplicar).status_code == 500
+    assert cliente.get(caso).json()["planes"][0]["tarea"] is None
+
+    cliente.post(f"{caso}/eventos", json=aplicar)  # El solicitante pierde la respuesta.
+
+    nuevo = Almacen(base_aislada)
+    app_reiniciada = FastAPI()
+    app_reiniciada.include_router(crear_router_churn_simulado(nuevo))
+    cliente_reiniciado = TestClient(app_reiniciada)
+    persistido = cliente_reiniciado.get(caso).json()
+    reintento = cliente_reiniciado.post(f"{caso}/eventos", json=aplicar)
+    assert reintento.status_code == 200
+    assert reintento.json() == persistido
+    assert persistido["planes"][0]["tarea"]["id"] == "CHURN-SIM-C:v1:contacto_diagnostico"
+    assert persistido["planes"][0]["tarea"]["contacto"] is None
+    assert sum(e.tipo == "churn_simulado_tarea_creada" for e in nuevo.bitacora) == 1
+    assert sum(e.tipo == "churn_simulado_decision" for e in nuevo.bitacora) == 1
+    assert nuevo.bitacora_integra()
+
+
+def test_cartera_reintenta_pago_e_intento_confirmado_tras_reinicio(base_aislada):
+    almacen = Almacen(base_aislada)
+    with almacen.transaccion():
+        almacen.fecha_simulada = date(2026, 5, 20)
+    app = FastAPI()
+    app.include_router(crear_router_cartera_simulada(almacen))
+    cliente = TestClient(app)
+    caso = "/simulacion/cartera/C1"
+    assert cliente.post(f"{caso}/abrir").status_code == 200
+    comercial = {"rol": "comercial", "usuario": "V01"}
+    pago = {"accion": "verificar_pago", "rol": "cartera", "usuario": "C01",
+            "pago": {"pago_id": "P1", "factura_id": "FACTURA-SIM-A", "importe_cop": 240_000,
+                     "fecha_efectiva": "2026-05-20"}}
+    assert cliente.post(f"{caso}/eventos", json=pago).status_code == 200
+    assert cliente.post(f"{caso}/eventos", json={
+        "accion": "preparar", **comercial, "terminos": {"forma_pago": "credito", "importe_con_iva_cop": 120_000},
+    }).status_code == 200
+    confirmar = {"accion": "confirmar", **comercial, "version": 1, "intento_id": "I1"}
+    cliente.post(f"{caso}/eventos", json=confirmar)
+
+    nuevo = Almacen(base_aislada)
+    app_reiniciada = FastAPI()
+    app_reiniciada.include_router(crear_router_cartera_simulada(nuevo))
+    cliente_reiniciado = TestClient(app_reiniciada)
+    cliente_reiniciado.post(f"{caso}/eventos", json=pago)
+    respuesta = cliente_reiniciado.post(f"{caso}/eventos", json=confirmar)
+    assert respuesta.status_code == 200
+    estado = respuesta.json()
+    assert estado["caso"]["episodios"][0]["estado"] == "en_observacion"
+    assert estado["caso"]["pedido"]["confirmado"] == estado["resultado_intento"]
+    assert estado["resultado_intento"]["resultado"] == "confirmado"
+    assert sum(e.tipo == "cartera_simulada_verificar_pago" for e in nuevo.bitacora) == 1
+    assert sum(e.tipo == "cartera_simulada_observacion_iniciada" for e in nuevo.bitacora) == 1
+    assert sum(e.tipo == "cartera_simulada_intento_confirmar" for e in nuevo.bitacora) == 1
+    assert nuevo.bitacora_integra()
+
+
+def test_quiebre_persiste_el_compromiso_y_recupera_el_reintento(base_aislada, monkeypatch):
+    from datos.quiebre_simulado import instante
+
+    def cliente_de(almacen):
+        app_quiebre = FastAPI()
+        app_quiebre.include_router(crear_router_quiebre_simulado(almacen))
+        return TestClient(app_quiebre, raise_server_exceptions=False)
+
+    caso = "/simulacion/quiebre/persistencia"
+    original = Almacen(base_aislada)
+    cliente = cliente_de(original)
+
+    def enviar(cliente_api, accion, rol, **datos):
+        return cliente_api.post(f"{caso}/eventos", json={
+            "accion": accion, "id_evento": accion, "rol": rol, "usuario": f"{rol}.demo", "motivo": "Prueba", **datos,
+        })
+
+    assert cliente.post(f"{caso}/abrir").status_code == 200
+    assert cliente.post(f"{caso}/avanzar", json={"hasta": instante(1, 13).isoformat()}).status_code == 200
+    assert enviar(cliente, "escalar_sobrecosto", "compras").status_code == 200
+    assert enviar(cliente, "aprobar_sobrecosto", "gerencia").status_code == 200
+    assert cliente.post(f"{caso}/avanzar", json={"hasta": instante(2, 9).isoformat()}).status_code == 200
+    assert enviar(cliente, "validar_ruta", "logistica", pedido_id="PED-01", ruta_id="ruta_original").status_code == 200
+
+    registrar_original = original.registrar
+
+    def interrumpir(tipo, alerta, datos):
+        if tipo == "quiebre_simulado_comprometer":
+            raise RuntimeError("Fallo antes de confirmar el compromiso")
+        return registrar_original(tipo, alerta, datos)
+
+    monkeypatch.setattr(original, "registrar", interrumpir)
+    assert enviar(cliente, "comprometer", "comercial", pedido_id="PED-01").status_code == 500
+    segundo = Almacen(base_aislada)
+    reiniciado = cliente_de(segundo)
+    previo = reiniciado.get(caso).json()
+    assert previo["pedidos"]["PED-01"]["compromisos"] == [] and previo["saldo_asignable"]["A"] == 20
+    assert enviar(reiniciado, "comprometer", "comercial", pedido_id="PED-01").status_code == 200
+
+    tercero = Almacen(base_aislada)
+    recuperado = cliente_de(tercero)
+    final = recuperado.get(caso).json()
+    assert final["pedidos"]["PED-01"]["asignadas"] == 20 and final["saldo_asignable"]["A"] == 0
+    assert enviar(recuperado, "comprometer", "comercial", pedido_id="PED-01").json() == final
+    relevantes = [e for e in tercero.bitacora if e.alert_id == "QUIEBRE-SIM-persistencia"]
+    assert tercero.bitacora_integra()
+    assert sum(e.tipo == "quiebre_simulado_comprometer" for e in relevantes) == 1
+
+
+def test_retencion_confirma_y_recupera_sin_duplicar_la_asignacion(base_aislada, monkeypatch):
+    from plataforma.retencion_simulada import crear_router as crear_router_retencion
+    from tests.test_retencion_simulada import avanzar, cotizar, enviar, pedido, resultado
+
+    def cliente_de(almacen):
+        app_retencion = FastAPI()
+        app_retencion.include_router(crear_router_retencion(almacen))
+        return TestClient(app_retencion, raise_server_exceptions=False)
+
+    original = Almacen(base_aislada)
+    cliente = cliente_de(original)
+    cotizar(cliente)
+    avanzar(cliente, 2, 11, 30)
+    registrar_original = original.registrar
+
+    def interrumpir(tipo, alerta, datos):
+        if tipo == "retencion_simulada_confirmar_pedido":
+            raise RuntimeError("Fallo tras registrar la asignación y antes de confirmar el pedido")
+        return registrar_original(tipo, alerta, datos)
+
+    monkeypatch.setattr(original, "registrar", interrumpir)
+    assert enviar(cliente, "confirmar_pedido", "comercial", version=1).status_code == 500
+
+    reinicio = cliente_de(Almacen(base_aislada))
+    previo = resultado(reinicio.get("/simulacion/retencion/caso"))
+    assert pedido(previo)["asignadas"] == 0 and previo["abastecimiento"]["saldo_asignable"]["A"] == 20
+    confirmado = resultado(enviar(reinicio, "confirmar_pedido", "comercial", version=1))
+
+    persistido = Almacen(base_aislada)
+    recuperado = cliente_de(persistido)
+    assert resultado(enviar(recuperado, "confirmar_pedido", "comercial", version=1)) == confirmado
+    assert pedido(confirmado)["asignadas"] == 20
+    assert persistido.bitacora_integra()
+    assert sum(e.tipo == "retencion_abastecimiento_comprometer" for e in persistido.bitacora) == 1
+    assert sum(e.tipo == "retencion_simulada_confirmar_pedido" for e in persistido.bitacora) == 1

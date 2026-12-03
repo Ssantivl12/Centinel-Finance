@@ -1,4 +1,4 @@
-"""Escribe openapi.json para que el frontend genere sus tipos: uv run python -m plataforma.exportar_openapi"""
+"""Exporta el contrato de la API con uv run python -m plataforma.exportar_openapi."""
 
 import json
 from pathlib import Path

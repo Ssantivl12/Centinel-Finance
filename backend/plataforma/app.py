@@ -44,9 +44,14 @@ from vigia import margen as vigia_margen
 from vigia import quiebre as vigia_quiebre
 from vigia import bajo_costo as vigia_bajo_costo
 from plataforma.almacen import FECHA_FIN, FECHA_INICIO, Almacen, TransicionInvalida
+from plataforma.cartera_simulada import SimulacionCartera, crear_router as crear_router_cartera_simulada
+from plataforma.churn_simulado import crear_router as crear_router_churn_simulado
+from plataforma.cotizaciones import crear_router as crear_router_cotizaciones
 from vigia import DatosNoDisponibles, crear_monitor, crear_vigia
 from plataforma.inventario import router as inventario_router
 from plataforma.politicas import router as politicas_router
+from plataforma.quiebre_simulado import crear_router as crear_router_quiebre_simulado
+from plataforma.retencion_simulada import crear_router as crear_router_retencion_simulada
 from plataforma.soporte import router as soporte_router
 
 @asynccontextmanager
@@ -89,6 +94,11 @@ app.add_middleware(
 )
 fuente = fuente_configurada()
 almacen = Almacen(os.getenv('APP_DATABASE_URL'), ejemplos=fuente is None)
+app.include_router(crear_router_cotizaciones(almacen))
+app.include_router(crear_router_churn_simulado(almacen))
+app.include_router(crear_router_cartera_simulada(almacen))
+app.include_router(crear_router_quiebre_simulado(almacen))
+app.include_router(crear_router_retencion_simulada(almacen))
 orquestador = crear_orquestador(almacen)
 vigia = crear_vigia()
 monitor = crear_monitor()
@@ -337,6 +347,7 @@ def avanzar(tareas: BackgroundTasks, dias: int = Query(1, ge=1, le=31)) -> Resul
     except DatosNoDisponibles as exc:
         raise HTTPException(503, ("datos_no_disponibles", str(exc))) from exc
     nuevas = [a.alert_id for a in creadas]
+    SimulacionCartera(almacen).avanzar(inicio, fecha)
     if fuente:
         for dia in range(1, (fecha - inicio).days + 1):
             nuevas.extend(_barrer_todo(fuente(inicio + timedelta(days=dia))))
@@ -595,7 +606,7 @@ def bitacora(alert_id: str | None = None) -> Bitacora:
 async def eventos() -> AsyncIterable[ServerSentEvent]:
     cola = almacen.suscribir()
     try:
-        # Sin un primer byte, el proxy del frontend retiene la respuesta y el navegador no marca la conexión abierta.
+        # El primer byte permite que los clientes y proxies detecten la apertura del flujo SSE.
         yield ServerSentEvent(comment='conectado')
         while True:
             evento, datos = await cola.get()
