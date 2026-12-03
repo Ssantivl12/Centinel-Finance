@@ -38,7 +38,6 @@ services:
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
       JEV_MODEL: ${JEV_MODEL:-jev-1.13.0}
-      CORS_ORIGINS: http://localhost:3000
       PRICING_MODEL_DIR: /app/artifacts/pricing
       INVENTARIO_KIT_DIR: /kit
       INVENTARIO_MODELO_DIR: /app/artifacts/inventario
@@ -57,18 +56,6 @@ services:
         condition: service_healthy
       migraciones:
         condition: service_completed_successfully
-
-  web:
-    build:
-      context: ./frontend
-      args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
-    environment:
-      API_URL: http://api:8000
-    ports:
-      - "3000:3000"
-    depends_on:
-      - api
 
 volumes:
   pgdata:

@@ -13,3 +13,4 @@ backend/artifacts/
 data/
 .impeccable/review/
 .impeccable/questions/
+node_modules/
