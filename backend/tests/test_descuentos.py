@@ -183,17 +183,21 @@ def _analisis(consultas, clasificacion="beneficio_aparente", cifra=None):
                                      "justificacion": f"Sus ventas crecieron más que las de sus pares en {n} líneas."}}
 
 
+def _modelo_descuentos(consultas, guion_analisis):
+    return ClaudeFalso({"AnalisisDescuentoLLM": [f(consultas) for f in guion_analisis],
+        "RedaccionEstratega": [{"accion_recomendada": "aplicar_politica_descuentos",
+                                "resumen": "V02 no pasó el control; se aplican las medidas de la política.",
+                                "riesgos": ["La relación con el vendedor puede resentirse."]}],
+        "RespuestaDecisor": [decisor_ok("aplicar_politica_descuentos")]})
+
+
 def _orquestar(datos, guion_analisis):
     datos.linea(SEMANA-timedelta(days=5), "V02", descuento=12)
     datos.linea(SEMANA+timedelta(days=1), "V02", descuento=12)
     s = datos.snapshot()
     [ident] = vigia.barrer(almacen, s)
     consultas = {q: almacen.consultas[q] for q in almacen.alertas[ident].evidence_refs}
-    claude = ClaudeFalso({"AnalisisDescuentoLLM": [f(consultas) for f in guion_analisis],
-        "RedaccionEstratega": [{"accion_recomendada": "aplicar_politica_descuentos",
-                                "resumen": "V02 no pasó el control; se aplican las medidas de la política.",
-                                "riesgos": ["La relación con el vendedor puede resentirse."]}],
-        "RespuestaDecisor": [decisor_ok("aplicar_politica_descuentos")]})
+    claude = _modelo_descuentos(consultas, guion_analisis)
     orquestador = Orquestador(claude, almacen, EvidenciaCliente(lambda corte: s))
     almacen.cambiar_estado(ident, EstadoAlerta.en_analisis, "prueba")
     orquestador.analizar(ident)
@@ -251,3 +255,71 @@ def test_api_control_semanal(monkeypatch, datos):
     assert next(v for v in r.json()["vendedores"] if v["vendedor_id"] == "V02")["alert_id"] in almacen.alertas
     assert cliente.get("/descuentos/control", params={"semana_fin": "2026-10-04"}).status_code == 409
     assert cliente.get("/descuentos/control", params={"semana_fin": "2025-12-28"}).status_code == 422
+
+
+def test_api_descuento_en_el_limite_y_medidas_por_reincidencia(monkeypatch, datos):
+    from plataforma import app as api
+
+    datos.linea(SEMANA-timedelta(days=5), "V02", descuento=12)
+    dia = SEMANA + timedelta(days=1)
+    for vendedor, precio, aprobacion in (
+        ("V01", 89.95, "N"),  # 10,05% efectivo, en el límite de tolerancia.
+        ("V02", 89.94, "N"),  # 10,06%, fuera de política por segundo cierre.
+        ("V03", 89.96, "N"),  # 10,04%, dentro de la tolerancia.
+        ("V04", 89.94, "S"),  # El mismo 10,06%, con aprobación especial.
+        ("V05", 86.95, "S"),  # 13,05%, en el límite especial.
+        ("V06", 86.94, "S"),  # 13,06%, por encima incluso con aprobación.
+    ):
+        datos.linea(dia, vendedor, descuento=0, precio=precio, cantidad=100, aprobacion=aprobacion)
+
+    snapshot = datos.snapshot()
+    monkeypatch.setattr(api, "fuente", lambda corte: snapshot)
+    almacen.fecha_simulada = CORTE
+    cliente = TestClient(api.app)
+
+    evaluacion = cliente.post("/simulacion/evaluar")
+    assert evaluacion.status_code == 200
+    respuesta = cliente.get("/descuentos/control")
+    assert respuesta.status_code == 200
+    vendedores = {v["vendedor_id"]: v for v in respuesta.json()["vendedores"]}
+    assert respuesta.json()["no_pasan"] == 2
+    for vendedor in ("V01", "V03", "V04", "V05"):
+        assert vendedores[vendedor]["resultado"] == "PASA"
+        assert vendedores[vendedor]["alert_id"] is None
+    assert vendedores["V06"]["resultado"] == "NO PASA"
+    assert vendedores["V06"]["lineas_sobre_tope_especial"] == 1
+    reincidente = vendedores["V02"]
+    assert reincidente["resultado"] == "NO PASA"
+    assert reincidente["lineas_precio_fuera_lista"] == 1
+    assert reincidente["exceso_descuento_cop"] == 6
+    assert reincidente["semanas_consecutivas_no_pasa"] == 2
+    assert reincidente["pierde_facultad_cotizar"] is True
+
+    ident = reincidente["alert_id"]
+    assert ident in evaluacion.json()["alertas_creadas"]
+    ruta = f"/alertas/{ident}"
+    detalle = cliente.get(ruta).json()
+    consultas = {q: almacen.consultas[q] for q in detalle["alerta"]["evidence_refs"]}
+    orquestador = Orquestador(_modelo_descuentos(consultas, [_analisis]), almacen,
+                             EvidenciaCliente(api.fuente))
+    monkeypatch.setattr(api, "orquestador", orquestador)
+    assert cliente.post(f"{ruta}/analizar").status_code == 202
+
+    propuesta = cliente.get(ruta).json()
+    assert propuesta["alerta"]["estado"] == "propuesta"
+    assert propuesta["ejecuciones"] == []
+    paquete = propuesta["paquete"]
+    assert paquete["evaluacion_beneficio"]["clasificacion"] == "beneficio_aparente"
+    assert paquete["evaluacion_beneficio"]["modifica_resultado"] is False
+    assert cliente.post(f"{ruta}/decision", json={
+        **GERENCIA, "decision": "aprobar", "accion_id": "aplicar_politica_descuentos",
+        "version_paquete": paquete["version_paquete"],
+    }).status_code == 200
+
+    ejecutada = cliente.get(ruta).json()
+    assert ejecutada["alerta"]["estado"] == "ejecutada"
+    [ejecucion] = ejecutada["ejecuciones"]
+    assert ejecucion["version_paquete"] == paquete["version_paquete"]
+    [restriccion] = [a for a in ejecucion["artefactos"] if a["tipo"] == "condicion_comercial"]
+    assert restriccion["estado"] == "borrador"
+    assert "facultad de cotizar sin revisión previa" in restriccion["descripcion"]

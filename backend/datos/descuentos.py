@@ -88,16 +88,19 @@ def _evaluar(t: pd.DataFrame, r: Reglas) -> pd.DataFrame:
         raise PoliticaInvalida('Hay líneas de segmentos sin tope en COM-POL-002')
     t['aprobada'] = t.aprobacion_especial.astype(str).str.strip().str.upper() == r.marca
     d = t.descuento_efectivo_pct
-    t['sobre_tope_sin_aprobacion'] = (d > t.tope_sin+TOLERANCIA_PP) & ~t.aprobada
-    t['sobre_tope_especial'] = d > t.tope_con+TOLERANCIA_PP
+    exceso_sin = d - t.tope_sin
+    exceso_especial = d - t.tope_con
+    # La frontera incluye la tolerancia. Descarta el ruido del cálculo binario antes de comparar.
+    t['sobre_tope_sin_aprobacion'] = exceso_sin.round(12).gt(TOLERANCIA_PP) & ~t.aprobada
+    t['sobre_tope_especial'] = exceso_especial.round(12).gt(TOLERANCIA_PP)
     # El control es de descuentos. Una venta bajo costo con descuento dentro del tope viene del precio
     # de lista o del costo, no de la práctica del vendedor: se informa aparte y no reprueba la semana.
     t['fuera_politica'] = t.sobre_tope_sin_aprobacion | t.sobre_tope_especial
-    tope = t.tope_con.where(t.aprobada, t.tope_sin)
-    t['exceso_cop'] = (t.bruto_lista*(d-tope).clip(lower=0)/100).where(d > tope+TOLERANCIA_PP, 0)
+    exceso = exceso_especial.where(t.aprobada, exceso_sin)
+    t['exceso_cop'] = (t.bruto_lista*exceso.clip(lower=0)/100).where(t.fuera_politica, 0)
     t['perdida_bajo_costo_cop'] = (-t.margen_cop).where(t.bajo_costo & t.fuera_politica, 0)
     # Sin margen negativo y dentro del tope especial: la política permitía pedir aprobación.
-    t['aprobable'] = t.fuera_politica & ~t.bajo_costo & (d <= t.tope_con+TOLERANCIA_PP)
+    t['aprobable'] = t.fuera_politica & ~t.bajo_costo & ~t.sobre_tope_especial
     return t
 
 
