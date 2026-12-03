@@ -27,7 +27,7 @@ Las cifras se calculan en Python. Claude recibe los hechos del vendedor y un bor
 
 Un episodio agrupa al vendedor mientras sigan llegando pérdidas. Una segunda venta del mismo día actualiza el expediente y vuelve a avisar; releer las mismas ventas no duplica alertas, avisos ni llamadas al modelo. Una variación ajena en la fuente no reabre el caso. Siete días sin pérdidas pasan el episodio a observación.
 
-Una revisión cierra el episodio sin borrar evidencia. Si aparece otra venta del mismo día, el expediente vuelve a requerir revisión con el total actualizado; la nota anterior sigue en Bitácora. Una venta de otro día después del cierre abre un nuevo episodio. La interfaz envía la versión del informe consultado, por lo que una venta que llega antes de confirmar la revisión produce un conflicto 409 en lugar de cerrar datos nuevos sin leerlos. Una respuesta atrasada de Claude no sobrescribe un informe de ventas más reciente.
+Una revisión cierra el episodio sin borrar evidencia. Si aparece otra venta del mismo día, el expediente vuelve a requerir revisión con el total actualizado; la nota anterior sigue en Bitácora. Una venta de otro día después del cierre abre un nuevo episodio. Envía la versión del informe consultado al confirmar la revisión. Si llega otra venta antes de confirmar, la API devuelve un conflicto 409 para que se revise la versión nueva. Una respuesta atrasada de Claude no sobrescribe un informe de ventas más reciente.
 
 ## Prueba con el kit
 

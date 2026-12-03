@@ -10,7 +10,7 @@ Revisión del 2026-10-03 contra `main` (`908ef09`). El control semanal vive en `
 2. **Detector** (`backend/vigia/descuentos.py`). Al barrer cada día del reloj, revisa una vez cada semana cerrada. Por cada vendedor que NO PASA crea una alerta `descuento_fuera_politica` en la Bandeja del gerente, con cinco consultas de evidencia registradas. La revisión queda en la bitácora como `control_descuentos_semanal`, incluidos los vendedores que pasan.
 3. **Evaluación de beneficio** (grafo de agentes). La alerta entra al flujo habitual: evidencia, Analista, verificador de cifras, Estratega, decisor y pausa para aprobación. Para este escenario el Analista devuelve además `evaluacion_beneficio`: una clasificación, una justificación y las consultas que la sostienen. El verificador rechaza cualquier cifra de la justificación que no esté en la evidencia.
 4. **Medidas** (`backend/agentes/descuentos.py`). Las calcula Python a partir del resultado y la política, no Claude. Todas las alternativas incluyen las medidas obligatorias; el gerente (rol `gerencia`) aprueba, edita la nota y el plazo, o rechaza. El Ejecutor genera los pasos en sandbox.
-5. **Consulta directa.** `GET /descuentos/control?semana_fin=AAAA-MM-DD` devuelve la tabla PASA / NO PASA de una semana cerrada, y la pantalla **Descuentos** del frontend la muestra con enlace al expediente de cada vendedor que no pasó.
+5. **Consulta directa.** `GET /descuentos/control?semana_fin=AAAA-MM-DD` devuelve la tabla PASA / NO PASA de una semana cerrada y la referencia al expediente de cada vendedor que no pasó.
 
 ## Reglas del control
 
@@ -91,6 +91,21 @@ Los resultados en los dos casos ilustran por qué la evaluación de beneficio es
 - El análisis de Claude se dispara solo para alertas de Bandeja cuando hay `ANTHROPIC_API_KEY` y fuente de datos. Sin clave, la alerta y el resultado igual llegan al gerente; solo falta la justificación.
 
 ## Para reproducir
+
+El [flujo de cotizaciones y revisión previa](simulacion-cotizaciones.md) describe la simulación desde la preparación hasta los compromisos aceptados, con dos roles y flujogramas. Se ejecuta con sus propios datos sintéticos.
+
+### Frontera del descuento efectivo y reincidencia
+
+Este caso parte de ventas a minoristas con precio de lista de 100 COP y 100 unidades. Aunque el campo de descuento quede en cero, un neto de 8.995 COP implica un descuento efectivo de 10,05 %. La semana pasa porque ese valor agota la tolerancia. Con un neto de 8.994 COP y sin aprobación especial, la semana queda fuera de política. Una aprobación especial permite ese segundo descuento, dentro del tope especial.
+
+Si el vendedor ya incumplió la semana anterior, la propuesta incluye la revisión previa de futuras cotizaciones. La prueba recorre la API desde la detección hasta la aprobación de gerencia y comprueba que la medida queda en borrador en el sandbox. Usa datos sintéticos y respuestas de modelo configuradas.
+
+~~~bash
+cd backend
+uv run --locked pytest tests/test_descuentos.py -q -k limite_y_medidas
+~~~
+
+### Barrido con el kit
 
 Desde `backend`, con el kit en `../data/Kit_Equipos`:
 

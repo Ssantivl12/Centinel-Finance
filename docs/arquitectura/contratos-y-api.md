@@ -17,6 +17,8 @@ Fuente de verdad: [modelos Pydantic](../backend/contratos/) y [OpenAPI exportado
 | `inventario.py` | Plan mensual de compras y `ControlAbastecimiento` (riesgo de quiebre del día) |
 | `margen.py` | Control de margen: líneas con serie y explicación, revisiones de precio con plazo hábil, deriva y precios bajo la lista |
 | `descuentos.py` | Control semanal PASA/NO PASA por vendedor según COM-POL-002 |
+| `cotizaciones.py` | Versiones, autoridad y restricciones del flujo simulado de cotizaciones |
+| `quiebre_simulado.py` | Reloj por corrida, recepciones, órdenes, asignaciones y compromisos del quiebre sintético |
 | `api.py` | Simulación, detalle, lista, bitácora, error y `VerificacionResultado` desde la ejecución |
 
 Fechas de negocio en ISO; horas de eventos con zona horaria. Moneda COP. Los contratos de alertas usan importes enteros donde lo declaran; pricing conserva decimales. No impongas una representación única a campos con semánticas diferentes.
@@ -46,6 +48,26 @@ Fechas de negocio en ISO; horas de eventos con zona horaria. Moneda COP. Los con
 | POST | `/alertas/{alert_id}/tareas/{paso_id}` | Registrar realización o fallo con dependencias |
 | POST | `/alertas/{alert_id}/cierre` | Cierra `estado_episodio` de `cliente_en_fuga` o `mora_creciente` con motivo y evidencia actual; no cambia por sí solo `estado` del flujo |
 | GET | `/descuentos/control` | `semana_fin` opcional; PASA/NO PASA por vendedor en una semana cerrada al reloj, con enlace al expediente |
+| POST | `/simulacion/cotizaciones/{cotizacion_id}/eventos` | Preparación, revisión, emisión, registro comercial, rectificación y tratamiento de compromisos en el simulador |
+| GET | `/simulacion/cotizaciones/{cotizacion_id}` | Estado comercial, versión, evidencia, incidencias y restricción del vendedor |
+| GET | `/simulacion/cotizaciones/vendedores/{vendedor_id}` | Semanas con incidencia confirmada y estado de la restricción |
+| POST | `/simulacion/cotizaciones/vendedores/{vendedor_id}/levantar-restriccion` | El Supervisor registra el levantamiento de una restricción en reevaluación |
+| POST | `/simulacion/churn/{escenario}/abrir` | Abre A, B o C al corte del reloj si la señal de cadencia se cumple. Admite una variante sintética por caso |
+| GET | `/simulacion/churn/{escenario}` | Estado del episodio, evidencia fechada, versiones del plan y tareas |
+| POST | `/simulacion/churn/{escenario}/eventos` | Investiga, aplica tareas y registra contactos o la decisión explícita de observar, retomar o cerrar el seguimiento. [Recorrido de diagnóstico](../modulos/churn/simulacion-diagnostico.md) |
+| POST | `/simulacion/cartera/{caso_id}/abrir` | Abre un caso con factura, cupo e historial de pagos sintéticos |
+| GET | `/simulacion/cartera/{caso_id}` | Devuelve el pedido, los intentos, la condición al reloj, el bloqueo aplicado y los episodios con sus avisos |
+| GET | `/simulacion/cartera/{caso_id}/condicion` | Calcula la condición por `corte` y `conocido_en`. Usa el reloj como fecha de conocimiento por defecto |
+| POST | `/simulacion/cartera/{caso_id}/eventos` | Prepara y confirma pedidos, registra evidencia financiera y tramita observación y levantamiento de bloqueo. [Recorrido de Cartera](../modulos/cartera/simulacion-pedidos.md) |
+| POST | `/simulacion/quiebre/{caso_id}/abrir` | Abre una corrida al retrasarse la OC. Permite incluir una pérdida de ruta |
+| GET | `/simulacion/quiebre/{caso_id}` | Devuelve evidencia, saldos por bodega, pedidos y compromisos al reloj de la corrida |
+| POST | `/simulacion/quiebre/{caso_id}/avanzar` | Avanza el reloj local de la corrida y materializa los hechos operativos hasta ese instante |
+| POST | `/simulacion/quiebre/{caso_id}/eventos` | Registra actuaciones por rol, incluidos escalamientos, decisiones de sobrecosto, asignaciones y acuerdos de entrega. [Recorrido operativo](../modulos/quiebre/simulacion-operativa.md) |
+| POST | `/simulacion/retencion/{caso_id}/abrir` | Abre la corrida manual con una variante de ausencia, evidencia y plazos |
+| GET | `/simulacion/retencion/{caso_id}` | Devuelve seguimiento, constancias, ofertas versionadas y estado operativo |
+| POST | `/simulacion/retencion/{caso_id}/avanzar` | Avanza el reloj local e incorpora los hechos del guion conocidos hasta el corte |
+| POST | `/simulacion/retencion/{caso_id}/eventos` | Registra observación, escalamiento, cotización, aceptación, confirmación y recompra |
+| POST | `/simulacion/retencion/{caso_id}/abastecimiento/eventos` | Registra decisiones de sobrecosto, ruta, reprogramación, despacho y entrega. [Recorrido manual](../modulos/churn/simulacion-retencion-integrada.md) |
 | GET | `/inventario/riesgo` | Control de abastecimiento al día simulado: cobertura, órdenes vencidas, quiebre proyectado y enlace al expediente; 503 sin kit de inventario |
 | GET | `/cartera/control` | Control de cartera al día simulado: antigüedad por tramo, cupo, concentración, tendencia de pago y expedientes de cada cliente; 503 `sin_base` sin `DATABASE_URL` |
 | GET | `/margen/control` | Control de margen al día simulado con enlace a los expedientes; 422 antes de la vigencia de OPE-POL-007, 503 sin fuente |
@@ -77,13 +99,12 @@ Ventas bajo costo emite `notificacion` con `alert_id`, vendedor, fecha, pérdida
 
 `DetalleAlerta.ejecuciones` expone artefactos tipados. Las decisiones no pueden cambiar parámetros al aprobar. La exigencia automática de versión/corte/huella está ligada a `data_version`; si el cliente envía `version_paquete`, la API también compara esa versión. Las alertas financieras SQL no llevan `data_version`, por lo que no se debe asumir protección idéntica a los escenarios de snapshot.
 
-`GET /alertas/{alert_id}/seguimientos` devuelve solo `registros`. Las mediciones a 7/30/60 días desde la ejecución están en `verificaciones`, con resultados `en_curso`, `resuelta` o `sin_resolver`. No hay valor `no_observable` en ese enum: si la fecha supera 2026-09-30 la revisión no se genera y la interfaz indica el límite del dataset.
+`GET /alertas/{alert_id}/seguimientos` devuelve `registros`. Las mediciones a 7/30/60 días desde la ejecución están en `verificaciones`, con resultados `en_curso`, `resuelta` o `sin_resolver`. El monitor genera revisiones hasta el fin del dataset, el 2026-09-30.
 
 ## Actualizar un contrato
 
 1. Cambia el modelo Pydantic, considera su compatibilidad y comunica el cambio a consumidores. Versiona los contratos que exponen `version_schema`.
 2. Desde `backend/`: `uv run python -m plataforma.exportar_openapi`.
-3. Desde `frontend/`: `corepack pnpm gen:api`.
-4. Ejecuta las pruebas afectadas y `corepack pnpm typecheck`.
+3. Ejecuta las pruebas de los endpoints y comprueba el contrato generado en `backend/openapi.json`.
 
-No edites manualmente los tipos generados ni mantengas otra copia completa del esquema en Markdown.
+Los modelos Pydantic definen el esquema que exporta OpenAPI.

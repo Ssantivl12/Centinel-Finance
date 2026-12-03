@@ -18,7 +18,7 @@ Nada se ejecuta sin aprobación. Lo que se ejecuta son tareas y borradores: Cent
 | Inventario | Pronóstico mensual de demanda (LightGBM) | Plan de compras y reajuste de órdenes abiertas | [inventario](docs/modulos/inventario/README.md) |
 | Asistente | Preguntas sobre políticas, datos y alertas | Respuestas con cifras verificadas y consultas de solo lectura | [asistente](docs/modulos/asistente/README.md) |
 
-La interfaz agrega un tablero con gráficas para el CFO, la Bandeja de expedientes, una bitácora con cadena de huellas, la configuración de reglas y un panel de consumo de IA.
+La API expone los expedientes de Bandeja y Digest, la bitácora con cadena de huellas, la configuración de reglas y el consumo de IA. Explora sus operaciones en Swagger (`/docs`).
 
 ## Cómo funciona
 
@@ -35,7 +35,7 @@ flowchart LR
     E --> S[Seguimiento a 7, 30 y 60 días]
 ```
 
-1. **Corte.** Al arrancar, la API lleva el estado al último día con datos (2026-09-30) y corre todos los detectores. El botón «Revisar datos» repite la revisión sin duplicar alertas.
+1. **Corte.** Al arrancar, la API lleva el estado al último día con datos (2026-09-30) y corre todos los detectores. `POST /corte/actualizar` repite la revisión sin duplicar alertas.
 2. **Detección.** Reglas en Python y SQL aplican las políticas del kit. Un modelo de lenguaje nunca decide si hay alerta. Los casos que piden decisión van a la Bandeja; los avisos rutinarios, al Digest.
 3. **Investigación.** Cada alerta de Bandeja se analiza sola. Las consultas son fijas y quedan registradas con su corte y su huella. El Analista (Claude) explica qué pasó. El Estratega elige entre las acciones que la política permite y cuyos importes calcula Python. Un verificador rechaza cualquier cifra que no esté en la evidencia. JEV, de TypeSafe, evalúa la propuesta; si no responde, la evalúa Claude.
 4. **Decisión.** La gerencia aprueba, edita o rechaza con un motivo. Las decisiones anteriores en casos parecidos se entregan a los agentes como criterio para los análisis siguientes.
@@ -50,7 +50,6 @@ El detalle está en [arquitectura](docs/arquitectura/README.md).
 | El kit `Kit_Equipos` descomprimido, con `datos/sql` y `datos/csv` | Cargar la base y entrenar los modelos. No se versiona en Git |
 | Docker Desktop con Compose v2 | Levantar todo con un comando, o solo la base para desarrollo |
 | Python 3.12 o 3.13 y [uv](https://docs.astral.sh/uv/) | Backend local y entrenamiento de modelos (`python -m pip install uv` si no lo tienes) |
-| Node.js 22 con Corepack (incluido en Node) | Frontend local; Corepack instala el pnpm fijado en `package.json` |
 | `ANTHROPIC_API_KEY` | Agentes, asistente e informes. Sin ella la detección funciona, pero no hay análisis |
 | `TYPESAFE_API_KEY` (opcional) | Decisor JEV. Sin ella evalúa el respaldo de Claude y el expediente lo indica |
 
@@ -73,17 +72,17 @@ Desde la raíz del repositorio, en PowerShell:
    docker compose up --build
    ```
 
-5. Abre la aplicación en <http://localhost:3000> y la documentación de la API en <http://localhost:8000/docs>.
+5. Abre Swagger en <http://localhost:8000/docs>.
 
 La primera vez, la base carga el kit y aplica las migraciones; tarda unos minutos. Después, la API lleva el estado al 2026-09-30, detecta las alertas y empieza a analizar las de Bandeja en segundo plano. Los expedientes pasan de «En análisis» a «Propuesta» a medida que terminan.
 
-Esos análisis hacen llamadas reales y pagas a Claude y JEV. Como referencia, tras analizar los 12 expedientes de Bandeja de la base completa, el panel **Consumo de IA** registró unos 2 USD de Claude y menos de un centavo de JEV.
+Esos análisis hacen llamadas reales y pagas a Claude y JEV. Como referencia, tras analizar los 12 expedientes de Bandeja de la base completa, el registro de consumo indicó unos 2 USD de Claude y menos de un centavo de JEV. Consulta `GET /consumo-ia` para ver el consumo registrado.
 
 `docker compose down` detiene los servicios y conserva los datos. `docker compose down -v` borra también la base y el estado de la aplicación.
 
 ## Desarrollo local
 
-Ejecuta la API y el frontend en tu máquina para editarlos con recarga automática. La API lee el `.env` de la raíz al arrancar.
+Ejecuta la API en tu máquina con recarga automática. La API lee el `.env` de la raíz al arrancar.
 
 ### 1. Base de datos
 
@@ -104,7 +103,7 @@ Elige una opción:
 
   Si la base la comparten otros entornos, ten en cuenta que el estado de la aplicación también es compartido.
 
-- **Sin base, con los CSV del kit.** Funcionan churn, descuentos, margen, quiebre y ventas bajo costo. No hay detección de cartera y el estado se pierde al reiniciar. Los comandos están en [desarrollo local](docs/operacion/desarrollo-local.md#modo-csv-sin-base).
+- **Sin base, con los CSV del kit.** Funcionan churn, descuentos, margen, quiebre y ventas bajo costo. No hay detección de cartera y el estado se pierde al reiniciar. Los comandos están en [configuración del replay CSV](docs/operacion/configuracion.md#replay-csv-sin-base-ni-llamadas-de-modelos).
 
 ### 2. Backend
 
@@ -116,25 +115,15 @@ uv run uvicorn plataforma.app:app --reload --port 8000
 
 `uv sync` crea `backend/.venv` con las versiones de `uv.lock`. Las rutas relativas del `.env` se resuelven desde la carpeta donde corre el proceso, que aquí es `backend/`: usa `../data/Kit_Equipos` o rutas absolutas para `INVENTARIO_KIT_DIR`, `PRICING_MODEL_DIR` e `INVENTARIO_MODELO_DIR`.
 
-### 3. Frontend
-
-En otra terminal:
-
-```powershell
-Set-Location frontend
-corepack pnpm install --frozen-lockfile
-corepack pnpm dev
-```
-
-El frontend llama a la API en `http://localhost:8000`. Para usar otra dirección, crea `frontend/.env.local` con `API_URL=<url>`. El navegador no llama a la API directamente: Next retransmite el chat y los eventos en vivo, así que no hace falta abrir CORS.
-
-### 4. Comprobar
+### 3. Comprobar
 
 ```powershell
 Invoke-RestMethod http://localhost:8000/simulacion
 ```
 
-`fecha_simulada` debe ser `2026-09-30`. En <http://localhost:3000>, el Dashboard muestra el dinero en juego y los gráficos por problema, y la Bandeja lista los expedientes.
+Con el kit al día, `fecha_simulada` debe ser `2026-09-30`. En Swagger puedes consultar `GET /alertas?bandeja=bandeja` y leer un expediente con `GET /alertas/{alert_id}`.
+
+Para probar Cotizaciones, Churn o Cartera con datos sintéticos, usa el [índice de simulaciones](docs/README.md#simulaciones-por-api). Los recorridos incluyen los comandos y fechas de la demo.
 
 ## Modelos entrenados
 
@@ -156,7 +145,7 @@ El `.env` de la raíz configura todo. [.env.example](.env.example) trae cada var
 
 | Variable | Si falta |
 |---|---|
-| `DATABASE_URL` | No hay detección de cartera ni pantalla Cartera. Con `CENTINELA_DATOS=csv` y `KIT_DIR` los demás detectores leen los CSV; sin ninguna fuente, solo se ven los expedientes de ejemplo |
+| `DATABASE_URL` | La detección financiera del kit requiere PostgreSQL. Con `CENTINELA_DATOS=csv` y `KIT_DIR` los demás detectores leen los CSV; sin fuente, la API carga los expedientes de ejemplo |
 | `APP_DATABASE_URL` | El estado, la bitácora y la cola de análisis viven en memoria y se pierden al reiniciar la API |
 | `ANTHROPIC_API_KEY` | Las alertas se detectan, pero no se analizan; el asistente responde solo con su catálogo de consultas |
 | `TYPESAFE_API_KEY` | El decisor es Claude en lugar de JEV |
@@ -167,15 +156,9 @@ El `.env` de la raíz configura todo. [.env.example](.env.example) trae cada var
 ```powershell
 Set-Location backend
 uv run pytest -q
-
-Set-Location ../frontend
-corepack pnpm typecheck
-corepack pnpm lint
-corepack pnpm build
-corepack pnpm test:e2e   # Playwright; requiere 'corepack pnpm exec playwright install chromium' una vez
 ```
 
-Las pruebas del backend no leen el `.env` ni llaman a proveedores de IA. Las marcadas `db` necesitan una base PostgreSQL desechable y se omiten sin ella. Nunca las apuntes a una base cuyo estado quieras conservar. Los detalles están en [Pruebas](docs/operacion/pruebas.md).
+Las pruebas del backend no leen el `.env` ni llaman a proveedores de IA. Las marcadas `db` necesitan una base PostgreSQL desechable y se omiten sin ella. Nunca las apuntes a una base cuyo estado quieras conservar. Los detalles están en [Comprobaciones](docs/operacion/configuracion.md#comprobaciones).
 
 ## Estructura del repositorio
 
@@ -190,7 +173,6 @@ Las pruebas del backend no leen el `.env` ni llaman a proveedores de IA. Las mar
 | `backend/precios/` | Módulo independiente de precios y descuentos, sin conectar a la API |
 | `backend/contratos/` | Modelos Pydantic: la fuente de los contratos de la API |
 | `backend/herramientas/` | CLI de entrenamiento, evaluación, migración y políticas |
-| `frontend/` | Next.js 16, React 19, Tailwind 4 y Recharts |
 | `infra/db/` | Carga del kit, roles, vistas y esquema de la aplicación |
 | `knowledge/` | Políticas en PDF y en JSONL para los agentes |
 | `docs/` | Documentación por arquitectura, módulos y operación |
@@ -199,7 +181,7 @@ Las pruebas del backend no leen el `.env` ni llaman a proveedores de IA. Las mar
 
 [docs/README.md](docs/README.md) es el índice. Atajos:
 
-- [Arquitectura](docs/arquitectura/README.md): cómo encajan datos, detectores, agentes, plataforma e interfaz.
+- [Arquitectura](docs/arquitectura/README.md): cómo encajan datos, detectores, agentes y API.
 - [Módulos](docs/modulos/README.md): cada problema de negocio, sus reglas, su evidencia y sus límites.
 - [Operación](docs/operacion/configuracion.md): configuración, Docker, desarrollo local, modelos, pruebas y diagnóstico.
 - [Contratos y API](docs/arquitectura/contratos-y-api.md): endpoints, estados y eventos.

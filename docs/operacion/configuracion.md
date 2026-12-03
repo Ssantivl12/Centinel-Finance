@@ -1,6 +1,6 @@
 # Operación y validación
 
-Guía revisada el 2026-10-03. Los comandos PowerShell parten de la raíz salvo indicación. Se necesitan Docker Compose para Postgres, Python 3.12+ con `uv` y Node/pnpm para desarrollo local.
+Los comandos PowerShell parten de la raíz salvo indicación. Usa Docker Compose para Postgres y Python 3.12+ con `uv` para desarrollo local.
 
 ## Rutas y variables
 
@@ -24,7 +24,6 @@ El ejemplo común de estas guías sitúa el kit en `data/Kit_Equipos`. El kit no
 | `INVENTARIO_KIT_DIR` | Fuente CSV de inventario; prevalece sobre `KIT_DIR` |
 | `INVENTARIO_MODELO_DIR` | Artefacto LightGBM o una carpeta por corte (`<AAAA-MM-DD>/`); se usa el último entrenado hasta el corte. Por defecto `backend/artifacts/inventario` |
 | `CORS_ORIGINS` | Orígenes permitidos por la API; predeterminado `http://localhost:3000` |
-| `API_URL`, `NEXT_PUBLIC_API_URL` | URL servidor/navegador del frontend; la segunda se fija al compilar |
 | `MARGEN_SIMULACION_PRICING` | `0` desactiva el anexo CatBoost del análisis de margen; no desactiva el simulador independiente |
 | `POLITICAS_DIR` | Catálogo JSONL; vacío usa `knowledge/Vectorizable`. Debe ser válido al importar los agentes |
 | `POLITICAS_BUSQUEDA` | `catalogo` por defecto; `pgvector` requiere modelo local, migración e índice preparado |
@@ -45,7 +44,7 @@ Copia `.env.example` a `.env` una sola vez y edítalo antes de arrancar:
 docker compose up --build
 ```
 
-Servicios: `db`, `migraciones`, `api` y `web`. API en 8000; frontend en 3000. Un volumen nuevo ejecuta:
+Compose levanta `db`, `migraciones` y `api`. La API escucha en el puerto 8000 y publica Swagger en `/docs`. Un volumen nuevo ejecuta los siguientes scripts.
 
 | Script | Resultado |
 |---|---|
@@ -86,12 +85,7 @@ Si ya tienes `backend/.venv` y no usas `uv`, arranca desde `backend/` con:
 
 La API carga el `.env` de la raíz al importarse, sin pisar variables ya definidas en el proceso, así que `--env-file` es opcional; guardar cambios en `.env` requiere reiniciar la API. Con una base remota ya cargada, usa sus URLs del `.env` y omite el arranque de la base local de Compose.
 
-En otra terminal, desde `frontend/`:
-
-```powershell
-corepack pnpm install --frozen-lockfile
-corepack pnpm dev
-```
+Abre Swagger en <http://127.0.0.1:8000/docs> o consulta el reloj con `GET /simulacion`.
 
 Ajusta `INVENTARIO_KIT_DIR` del `.env`: el valor de ejemplo `../Kit_Equipos` solo sirve si esa carpeta existe desde `backend/`. La configuración PostgreSQL no proporciona a inventario sus CSV.
 
@@ -116,7 +110,7 @@ Este comando no carga `.env` y limpia las conexiones/claves que podrían heredar
 
 ## Recorrido y modelos
 
-1. Consulta `GET /simulacion`. Con fuente, la API opera al último día con datos (2026-09-30): al arrancar, un estado anterior (una instalación nueva empieza en 2025-10-01) se lleva a ese día con una sola detección, Vigía SQL de cartera incluido, y las alertas nuevas de Bandeja pasan a análisis. `POST /corte/actualizar` (botón «Revisar datos») repite la revisión sin duplicar causas.
+1. Consulta `GET /simulacion`. Con fuente, la API opera al último día con datos (2026-09-30): al arrancar, un estado anterior (una instalación nueva empieza en 2025-10-01) se lleva a ese día con una sola detección, Vigía SQL de cartera incluido, y las alertas nuevas de Bandeja pasan a análisis. `POST /corte/actualizar` repite la revisión sin duplicar causas.
 2. Para replay en otra fecha, `POST /simulacion/reiniciar?dia=2026-09-30` reinicia el estado; después `POST /simulacion/evaluar` barre churn, descuentos, margen, quiebre y ventas bajo costo al corte. Reiniciar no barre por sí solo. Para incluir cartera al cierre, reinicia en 2026-09-29 y avanza un día con PostgreSQL disponible.
 3. `POST /simulacion/avanzar?dias=1` avanza y barre; `GET /alertas` muestra Bandeja/Digest. Con orquestador, las nuevas alertas de Bandeja pueden generar llamadas de modelos automáticamente.
 4. El detalle permite analizar, decidir y consultar evidencia. Churn y cartera verifican resultados a 7/30/60 días desde la ejecución; los contactos comerciales se registran aparte. Revisa [contratos y API](contratos-y-api.md).
@@ -136,18 +130,16 @@ uv run python -m herramientas.evaluar_churn --kit ../data/Kit_Equipos --corte 20
 
 Para ejecutar las pruebas de PostgreSQL, carga kit/vistas en una instancia de pruebas y configura su `DATABASE_URL`. El comando `uv run --env-file ../.env pytest -q -m db` solo corresponde si ese `.env` apunta al entorno de pruebas: `conftest.py` reinicia el almacén y no debe tomar `APP_DATABASE_URL` del estado que quieras conservar. Las pruebas de persistencia usan además `TEST_APP_ADMIN_URL` con bases desechables; las vectoriales, `POLITICAS_TEST_DATABASE_URL` en una base dedicada. La falta de esas conexiones produce omisiones, no validación de integración.
 
-Desde `frontend/`, ejecuta `corepack pnpm typecheck`, `corepack pnpm lint` y, para validar el empaquetado, `corepack pnpm build`. El build usa fuentes de Google a través de `next/font` y puede necesitar acceso de red.
-
-La [matriz de cumplimiento](cumplimiento-kit.md) conserva resultados de ejecuciones anteriores y sus exclusiones. La revisión documental de `908ef09` no ejecutó pytest, entrenamiento, build ni proveedores externos: este checkout no tiene el kit, `backend/.venv`, `frontend/node_modules` ni artefactos ML instalados. Los bloqueos de DLL y las comprobaciones PostgreSQL/Compose de informes anteriores describen esos entornos, no una comprobación del equipo actual.
+La [matriz de cumplimiento](../reto/cumplimiento-kit.md) conserva resultados históricos y sus exclusiones. Las [simulaciones por API](../README.md#simulaciones-por-api) tienen pruebas específicas para sus datos sintéticos.
 
 ## Diagnóstico habitual
 
 | Síntoma | Revisión |
 |---|---|
-| `configure DATABASE_URL` aunque está en `.env` | La API lee el `.env` de la raíz al arrancar: reiníciala tras editarlo. Si persiste, la variable está definida vacía en el proceso (prevalece sobre el archivo) o `CENTINELA_ENV_FILE` apunta a otro archivo. El `.env` del frontend no configura Python |
+| `configure DATABASE_URL` aunque está en `.env` | La API lee el `.env` de la raíz al arrancar. Reiníciala tras editarlo. Si persiste, comprueba si el proceso define la variable como vacía o si `CENTINELA_ENV_FILE` apunta a otro archivo |
 | `UndefinedTable` después de conectar PostgreSQL | Faltan vistas o tablas de la versión actual. Desde `backend/`, ejecuta `uv run --env-file ../.env python -m herramientas.migrar_plataforma` contra la base indicada en `MIGRATION_DATABASE_URL`; no vuelve a cargar los datos del kit |
-| Expedientes de Bandeja en «Error» con `La API de Claude respondió 401` | `ANTHROPIC_API_KEY` inválida o revocada. Corrígela en `.env`, reinicia la API y pulsa «Revisar datos»: los análisis fallidos se reintentan en cada revisión |
-| Bandeja vacía al arrancar con fuente | La detección inicial falló (revisa el log de la API, normalmente la base no respondía): usa «Revisar datos» o `POST /corte/actualizar` |
+| Expedientes de Bandeja en «Error» con `La API de Claude respondió 401` | `ANTHROPIC_API_KEY` inválida o revocada. Corrígela en `.env`, reinicia la API y llama a `POST /corte/actualizar` para reintentar |
+| Bandeja vacía al arrancar con fuente | Revisa el log de detección y la conexión a la base. Usa `POST /corte/actualizar` para reintentar |
 | Pricing/inventario responde 503 | Entrenar modelo y comprobar rutas/montajes; no basta con tener los CSV |
 | Pricing responde 409 | `fecha_corte` debe coincidir con el reloj |
 | Inventario rechaza un corte anterior | Entrenar un modelo para ese replay; no usar etiquetas del futuro |

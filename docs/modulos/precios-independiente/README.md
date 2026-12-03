@@ -49,8 +49,9 @@ uv run pytest                                  # 11 pruebas de la base + 32 del 
 uv run python -m evaluacion.arnes_precios      # arnés con 5 semillas del generador (~1 min)
 uv run python herramientas/generar_datos_precios.py --combinar
 CENTINELA_DATOS_EJEMPLO=plataforma/datos_precios.json uv run uvicorn plataforma.app:app --reload --port 8000
-cd ../frontend && pnpm install && pnpm dev      # http://localhost:3000
 ```
+
+Consulta los expedientes en Swagger, en <http://localhost:8000/docs>.
 
 Para correr contra Postgres en lugar de los CSV, defina `DATABASE_URL` con el rol `centinela_ro` (`docker compose up -d db`; las vistas nuevas se crean solas si el volumen está vacío; si ya existía: `docker compose down -v`). Se comprobó que DuckDB y Postgres dan las mismas alertas y montos.
 

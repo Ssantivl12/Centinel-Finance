@@ -10,6 +10,18 @@
 | [Guías](guias/agregar-un-modulo.md) | Cómo extender el sistema | [Agregar un módulo](guias/agregar-un-modulo.md) |
 | [Reto](reto/README.md) | Material del hackatón, cumplimiento del kit y demo | [Cumplimiento](reto/cumplimiento-kit.md) |
 
+## Simulaciones por API
+
+| Recorrido disponible | Qué se puede demostrar |
+|---|---|
+| [Cotizaciones y descuentos](modulos/descuentos/simulacion-cotizaciones.md) | Preparar y emitir, registrar un compromiso observado, confirmar reincidencia y levantar la revisión previa tras rectificar evidencia |
+| [Diagnóstico de churn](modulos/churn/simulacion-diagnostico.md) | Obtener tres intervenciones ante la misma ausencia, revisar una tarea si llega evidencia tardía y recuperar el efecto ante un reintento |
+| [Pedidos y Cartera](modulos/cartera/simulacion-pedidos.md) | Confirmar con la condición vigente, reconciliar un pago tardío y seguir la puntualidad después del saneamiento |
+| [Operación de quiebre de stock](modulos/quiebre/simulacion-operativa.md) | Resolver una OC retrasada, escalar un sobrecosto y gestionar la pérdida de ruta con un pedido comprometido |
+| [Retención integrada](modulos/churn/simulacion-retencion-integrada.md) | Decidir si observar o intervenir, coordinar plazos entre áreas y confirmar solo con una oferta aceptada y respaldo vigente |
+
+Cada guía incluye flujogramas, pasos en Swagger y pruebas de referencia. Las [instrucciones del repositorio](../AGENTS.md) explican cómo acordar cambios a las decisiones de estas simulaciones.
+
 ## Arquitectura compartida
 
 | Documento | Contenido |
@@ -22,7 +34,6 @@
 | [Roles y autoridad](arquitectura/roles-y-autoridad.md) | Quién decide qué, planes combinados, versiones y límites de la autoridad |
 | [Contratos y API](arquitectura/contratos-y-api.md) | Contratos Pydantic, endpoints, estados, errores y eventos |
 | [Políticas](../knowledge/README.md) | Catálogo JSONL, vigencias, exportación y búsqueda vectorial |
-| [Frontend](../frontend/README.md) | Pantallas, conexión con la API, pruebas de interfaz y diseño |
 
 ## Módulos
 
@@ -45,10 +56,10 @@
 |---|---|
 | [Configuración](operacion/configuracion.md) | Todas las variables de entorno, agrupadas, con su efecto si faltan |
 | [Docker](operacion/docker.md) | Servicios de Compose, scripts de base de datos, volúmenes y actualización |
-| [Desarrollo local](operacion/desarrollo-local.md) | API y frontend en la máquina, con base de Compose, base existente o CSV |
+| [Desarrollo local](operacion/configuracion.md#desarrollo-local-con-postgres) | API en la máquina, con base de Compose, base existente o CSV |
 | [Modelos y artefactos](operacion/modelos-y-artefactos.md) | Entrenar pricing e inventario y preparar los embeddings de políticas |
-| [Corte y replay](operacion/corte-y-replay.md) | Fecha de corte, «Revisar datos» y cómo reproducir fechas pasadas |
-| [Pruebas](operacion/pruebas.md) | Pruebas del backend y del frontend, evaluaciones con el kit |
+| [Corte y replay](arquitectura/datos-y-corte.md) | Fecha de corte, actualización de datos y cómo reproducir fechas pasadas |
+| [Pruebas](operacion/configuracion.md#comprobaciones) | Pruebas del backend y evaluaciones con el kit |
 | [Diagnóstico](operacion/diagnostico.md) | Síntomas habituales y cómo resolverlos |
 
 ## Estado y antecedentes
@@ -61,4 +72,4 @@
 - Al cambiar un módulo, actualiza su guía en `modulos/` y, si cambia algo compartido, el documento de `arquitectura/` correspondiente.
 - Los esquemas completos viven en Pydantic y OpenAPI. Aquí se describe el comportamiento; no copies esquemas a Markdown.
 - Los resultados de evaluaciones indican corte, método y origen del informe JSON. Una cifra archivada no se presenta como ejecución nueva.
-- Las rutas de código se escriben relativas a la raíz del repositorio (`backend/...`, `frontend/...`).
+- Las rutas de código se escriben relativas a la raíz del repositorio.

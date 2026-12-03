@@ -44,7 +44,7 @@ El catálogo de consultas registradas incluye `actividad_cliente`, `exposicion_c
 
 Un episodio de ausencia se cierra cuando se observa una recompra posterior a su última compra; el registro declara que no es atribuible a la acción. El deterioro parcial pasa a observación cuando desaparecen sus señales, sin cerrarse solo por una compra aislada. La propuesta se vuelve obsoleta si cambia el corte o la versión de datos antes de aprobarla. Editar incrementa la versión y exige aprobar después; el rol es declarado, sin autenticación empresarial.
 
-Los contactos viven en `/alertas/{id}/seguimientos`. El monitor (`vigia/resultados.py`) verifica a 7/30/60 días **desde la ejecución** con datos de la fecha exacta, al avanzar: exige recompra y desaparición de la señal para cambiar `estado` a `resuelta`; a los 60 días sin cumplirlo pasa a `sin_resolver`. `estado_episodio` y el estado del plan son campos distintos. No se genera revisión fuera del dataset; la interfaz muestra ese límite.
+Los contactos viven en `/alertas/{id}/seguimientos`. El monitor (`vigia/resultados.py`) verifica a 7/30/60 días **desde la ejecución** con datos de la fecha exacta, al avanzar: exige recompra y desaparición de la señal para cambiar `estado` a `resuelta`; a los 60 días sin cumplirlo pasa a `sin_resolver`. `estado_episodio` y el estado del plan son campos distintos. El monitor genera revisiones hasta el fin del dataset.
 
 ## Validación
 

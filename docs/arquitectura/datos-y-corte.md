@@ -20,9 +20,9 @@ Los nombres personales no llegan a la evidencia que reciben los modelos.
 
 | Modo | Cómo se activa | Qué funciona |
 |---|---|---|
-| PostgreSQL | `DATABASE_URL` con el rol `centinela_ro` (y `CENTINELA_DATOS=postgres` o vacía) | Todo: detectores por snapshot, Vigía SQL de cartera, evidencia SQL de los agentes y pantalla Cartera |
+| PostgreSQL | `DATABASE_URL` con el rol `centinela_ro` (y `CENTINELA_DATOS=postgres` o vacía) | Todo: detectores por snapshot, Vigía SQL de cartera, evidencia SQL de los agentes y control `GET /cartera/control` |
 | CSV | `CENTINELA_DATOS=csv` y `KIT_DIR` | Churn, descuentos, margen, quiebre y ventas bajo costo. Sin detección de cartera; `/cartera/control` responde 503 |
-| Sin fuente | Ninguna de las anteriores | Siete expedientes de ejemplo al 2026-09-30, para recorrer la interfaz |
+| Sin fuente | Ninguna de las anteriores | Siete expedientes de ejemplo al 2026-09-30, consultables por API |
 
 Si `DATABASE_URL` está definida, el Vigía SQL de cartera la usa aunque el snapshot venga de CSV. Inventario y quiebre leen siempre los CSV del kit (`INVENTARIO_KIT_DIR`, o `KIT_DIR` como respaldo), también en modo PostgreSQL. Pricing lee CSV o las vistas `v_pricing_*`.
 
@@ -32,13 +32,13 @@ En PostgreSQL la aplicación solo lee vistas `centinela.v_*` creadas por los scr
 
 `backend/datos/clientes.py` arma un **Snapshot**: pedidos, líneas, catálogo de clientes, facturas, pagos, stock de los últimos 30 días, precios y costos con fecha menor o igual al corte. Cada detector y cada consulta de los agentes trabajan sobre él.
 
-Leer las vistas de una base remota tarda segundos, y cada pantalla pide su snapshot. Por eso `FuenteCacheada` guarda el snapshot de los dos últimos cortes durante cinco minutos, compartido entre la API, el monitor y los agentes. «Revisar datos» lo descarta para leer datos nuevos.
+Leer las vistas de una base remota tarda segundos. `FuenteCacheada` guarda el snapshot de los dos últimos cortes durante cinco minutos, compartido entre la API, el monitor y los agentes. `POST /corte/actualizar` descarta la caché para leer datos nuevos.
 
 ## La fecha de corte
 
 El corte es el día que Centinela considera «hoy». Vive en el estado de la aplicación (`fecha_simulada` en los contratos) y va del 2025-10-01 al 2026-09-30.
 
-- **Operación normal.** Con una fuente configurada, la API trabaja al último día con datos. Al arrancar, si el estado está atrasado, lo lleva a ese día con una sola detección. «Revisar datos» (`POST /corte/actualizar`) repite la detección en ese día, incluido el Vigía SQL de cartera, y reintenta los análisis que quedaron en error.
+- **Operación normal.** Con una fuente configurada, la API trabaja al último día con datos. Al arrancar, si el estado está atrasado, lo lleva a ese día con una sola detección. `POST /corte/actualizar` repite la detección en ese día, incluido el Vigía SQL de cartera, y reintenta los análisis que quedaron en error.
 - **Replay.** Para reproducir una fecha pasada, `POST /simulacion/reiniciar?dia=AAAA-MM-DD` archiva el estado y empieza en ese día; `POST /simulacion/avanzar?dias=N` avanza y detecta. [Corte y replay](../operacion/corte-y-replay.md) explica cuándo usar cada uno.
 
 La función `centinela.fecha_corte()` del kit no es este corte: la carga de la base ajusta sus permisos, pero las consultas propias pasan el corte como parámetro explícito.
@@ -100,7 +100,7 @@ Los ID de clientes y SKU que aparecen en estas guías son ejemplos del kit. Ning
 
 ## Expedientes de ejemplo
 
-`backend/plataforma/datos_ejemplo.json` trae siete expedientes al 2026-09-30, generados por `backend/herramientas/generar_datos_ejemplo.py`. Solo se cargan cuando no hay fuente configurada y sirven para recorrer la interfaz; no son la salida de los detectores. Con una fuente, cada caso lo crea su detector con otro número.
+`backend/plataforma/datos_ejemplo.json` trae siete expedientes al 2026-09-30, generados por `backend/herramientas/generar_datos_ejemplo.py`. Solo se cargan cuando no hay fuente configurada y sirven para probar los recorridos por API con expedientes precargados. Con una fuente, cada caso lo crea su detector con otro número.
 
 | ID | Caso | Con fuente lo detecta |
 |---|---|---|

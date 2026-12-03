@@ -1,5 +1,7 @@
 # Escenario: quiebre de stock
 
+El [simulador operativo](simulacion-operativa.md) permite recorrer en Swagger una OC retrasada con datos sintéticos, decisiones de Compras y Comercial y recuperación de Logística. Esta guía describe el análisis de quiebre con los datos del kit.
+
 Revisión del 2026-10-03 contra `main` (`908ef09`). Incluye detector diario, proyección con LightGBM o promedio histórico, evidencia, agentes, JEV o respaldo, opciones de proveedor, aprobación, sandbox, API y **Riesgo de quiebre** en Inventario. El plan mensual está documentado en [inventario](../inventario/README.md).
 
 **Propósito.** Que el gerente vea a tiempo un quiebre de stock y decida con números qué hacer cuando el proveedor no entrega. El flujo tiene cuatro pasos:
@@ -66,7 +68,7 @@ Los umbrales se leen del catálogo de políticas vigente, no de constantes en el
    - Si el evaluador no confirma el peligro (menos de 50%), el paquete lo marca como discrepancia.
    - Las probabilidades no están calibradas con resultados de la empresa; acompañan a las cifras, no las reemplazan.
 6. **Decisión y ejecución.** El gerente (rol `gerencia`) ve en el dictamen las cifras de riesgo-beneficio y el juicio del evaluador de cada opción. Puede aprobar, editar la nota y el plazo, o rechazar. Proveedor, SKU, bodega y cantidad no se pueden editar. El Ejecutor genera en sandbox el contacto con el proveedor, la orden en borrador y las tareas; ninguna orden real se emite.
-7. **Consulta directa.** `GET /inventario/riesgo` y la pantalla **Inventario** muestran el control del día con su enlace al expediente.
+7. **Consulta directa.** `GET /inventario/riesgo` devuelve el control del día y la referencia al expediente.
 
 ## Resultado en el kit
 

@@ -69,8 +69,7 @@ flowchart TD
 | Pricing | `backend/pricing/` | CatBoost global, curva de demanda y optimizador con margen mínimo |
 | Inventario | `backend/inventario/` | LightGBM global, validación temporal y plan mensual |
 | Plataforma | `backend/plataforma/` | API FastAPI, estado (`almacen.py`), persistencia, cola de trabajos, SSE y bitácora |
-| Contratos | `backend/contratos/`, `backend/openapi.json` | Modelos Pydantic; el frontend genera sus tipos desde OpenAPI |
-| Interfaz | `frontend/src/app`, `frontend/src/componentes` | Dashboard, Bandeja, expediente, pantallas por módulo, bitácora, asistente y consumo de IA |
+| Contratos | `backend/contratos/`, `backend/openapi.json` | Modelos Pydantic y esquema OpenAPI para consumidores de la API |
 | Base de datos | `infra/db/`, `docker-compose.yml` | PostgreSQL 17 con pgvector, roles separados, vistas y esquema de la aplicación |
 
 ## Ciclo de vida de una alerta
@@ -102,7 +101,7 @@ Además del estado del flujo, cada alerta tiene un **episodio** (`estado_episodi
 
 1. `backend/plataforma/entorno.py` carga el `.env` de la raíz sin pisar variables ya definidas.
 2. El almacén restaura el estado persistido o, si no hay, empieza vacío con fuente configurada o con siete expedientes de ejemplo sin fuente.
-3. Si hay fuente y la fecha del estado es anterior al último día con datos (2026-09-30), la API lleva el estado a ese día con una sola detección y programa el análisis de las alertas nuevas de Bandeja. Si algo falla, la API arranca igual y el log lo indica; «Revisar datos» (`POST /corte/actualizar`) lo reintenta.
+3. Si hay fuente y la fecha del estado es anterior al último día con datos (2026-09-30), la API lleva el estado a ese día con una sola detección y programa el análisis de las alertas nuevas de Bandeja. Si algo falla, la API arranca igual y el log lo indica. `POST /corte/actualizar` reintenta el análisis.
 4. Con persistencia, un hilo procesa la cola de análisis; sin ella, los análisis corren como tareas de fondo del proceso.
 
 ## Decisiones de diseño

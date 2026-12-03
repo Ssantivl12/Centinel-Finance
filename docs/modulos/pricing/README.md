@@ -1,6 +1,6 @@
 # Escenario: pricing ante alza de costo del proveedor
 
-Revisión del 2026-10-03 contra `main` (`908ef09`). Acceso por API/CLI y por el simulador de la pantalla **Margen** (`/margen`); no hay ruta `/pricing` independiente. La detección de erosión y las propuestas aprobables están en el [escenario de margen](../margen/README.md), que usa la simulación como anexo. [Arquitectura](../../arquitectura-actual.md).
+Revisión del 2026-10-03 contra `main` (`908ef09`). Acceso por CLI y por `POST /pricing/simular`. La detección de erosión y las propuestas aprobables están en el [escenario de margen](../margen/README.md), que usa la simulación como anexo. [Arquitectura](../../arquitectura-actual.md).
 
 **Propósito.** Cuando un proveedor sube el costo de un SKU, medir cuánto margen se pierde al precio actual y simular precios de venta para saber si alguno, sin violar el margen mínimo de la línea, mantiene al menos la ganancia histórica normalizada definida abajo. El resultado es **VIABLE** (hay precio recomendado) o **INVIABLE** (ningún precio razonable lo logra). Es una simulación: no publica precios ni crea alertas, y su confianza se declara baja cuando la historia de precios no permite medir la reacción de la demanda.
 

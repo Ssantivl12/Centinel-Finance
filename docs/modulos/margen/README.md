@@ -1,6 +1,6 @@
 # Escenario: margen y precios
 
-Revisión del 2026-10-03 contra `main` (`908ef09`). Detector, evidencia, agentes, medidas de política, API y pantalla **Margen** (`/margen`). El simulador de [pricing](../pricing/README.md) se usa como anexo y desde la pantalla; no decide las propuestas.
+Revisión del 2026-10-03 contra `main` (`908ef09`). Incluye detector, evidencia, agentes y medidas de política. El módulo usa el simulador de [pricing](../pricing/README.md) como anexo de evidencia.
 
 **Propósito.** Vigilar cada día que los precios sigan alineados con los costos, como exigen las políticas del kit, y avisar antes de que la erosión del margen cueste dinero. Las reglas vienen de las políticas, no de un modelo:
 
@@ -45,7 +45,7 @@ Documentos de esta carpeta: [replay del kit](evaluacion-kit.json) del 2026-06-01
    - en el alza de costo, un anexo opcional del simulador CatBoost.
 4. **Agentes.** Siguen el flujo habitual: Analista, verificador de cifras, Estratega, decisor y pausa para aprobación. El verificador acepta `proveedor_id` como entidad y la unidad «puntos» en las columnas `_pp`.
 5. **Medidas** (Python, no Claude). Todas las alternativas incluyen los pasos que exige la política, y ningún precio propuesto queda bajo `costo ÷ (1 − margen mínimo de la línea)`. El gerente (rol `gerencia`) aprueba, edita la nota y el plazo, o rechaza. Proveedor, SKU y precios no se pueden editar. El Ejecutor genera los pasos en sandbox.
-6. **Consulta directa.** `GET /margen/control` y la pantalla **Margen** muestran:
+6. **Consulta directa.** `GET /margen/control` devuelve los siguientes datos.
    - el margen por línea con el mínimo y el estado «explicada por…»;
    - las revisiones de precio con su plazo;
    - las ventas bajo la lista;
@@ -112,7 +112,7 @@ El Digest contiene 18 revisiones mensuales de deriva acumulada por línea y 2 de
 - El proveedor de cada SKU sale de las ventas porque `v_costos_historicos` no lo trae. Un SKU sin ventas no entra en el control de alzas, y tampoco tiene margen que perder.
 - La aprobación escrita de Gerencia General para vender bajo costo no está en los datos; las medidas piden confirmarla.
 - El calendario hábil usa los festivos nacionales calculados por la Ley 51 de 1983. No incluye festivos regionales ni días compensatorios de la empresa.
-- La simulación de la pantalla usa la API de pricing, que solo simula al corte del reloj. Para un alza ya vigente, compara contra el margen ya erosionado; el anexo del agente la ve desde el día anterior al alza.
+- `POST /pricing/simular` simula al corte del reloj. Para un alza ya vigente, compara contra el margen ya erosionado; el anexo del agente la ve desde el día anterior al alza.
 
 ## Para reproducir
 
@@ -123,4 +123,4 @@ uv run python -m herramientas.evaluar_margen --kit ../data/Kit_Equipos --desde 2
 uv run pytest tests/test_margen.py
 ```
 
-En la API, reinicie el reloj al 2026-08-14 y avance un día: `POST /simulacion/reiniciar?dia=2026-08-14` y luego `POST /simulacion/avanzar?dias=1`. La alerta de PR08 aparece en la Bandeja, y `GET /margen/control` y la pantalla **Margen** muestran el control. El análisis con agentes necesita `ANTHROPIC_API_KEY`. El anexo CatBoost se apaga con `MARGEN_SIMULACION_PRICING=0`.
+En la API, reinicie el reloj al 2026-08-14 y avance un día: `POST /simulacion/reiniciar?dia=2026-08-14` y luego `POST /simulacion/avanzar?dias=1`. La alerta de PR08 aparece en la Bandeja, y `GET /margen/control` devuelve sus datos. El análisis con agentes necesita `ANTHROPIC_API_KEY`. El anexo CatBoost se apaga con `MARGEN_SIMULACION_PRICING=0`.

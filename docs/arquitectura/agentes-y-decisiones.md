@@ -102,7 +102,7 @@ El monitor (`backend/vigia/resultados.py`) revisa churn y los cuatro tipos de ca
 - **Cartera:** se resuelve si se recuperó al menos el 90% y el disparador se apagó.
 - A los 60 días sin cumplirlo, la alerta queda `sin_resolver`.
 
-Las revisiones están en `DetalleAlerta.verificaciones`. Los contactos comerciales se registran aparte, en `/alertas/{id}/seguimientos`. Si la fecha de revisión cae después del fin del dataset, no se genera revisión y la interfaz lo indica. Un resultado observado no demuestra que la acción lo causó.
+Las revisiones están en `DetalleAlerta.verificaciones`. Los contactos comerciales se registran aparte, en `/alertas/{id}/seguimientos`. El monitor genera revisiones hasta el fin del dataset. Un resultado observado no demuestra que la acción lo causó.
 
 ## Notificaciones con informe
 

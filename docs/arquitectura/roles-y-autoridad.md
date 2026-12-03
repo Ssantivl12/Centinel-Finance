@@ -1,6 +1,6 @@
 # Autoridad y planes de demostración
 
-Revisión del 2026-10-03 contra `main` (`908ef09`). `gerencia` representa al **CFO simulado**. La interfaz firma como `cfo.demo`. Usuario y rol llegan declarados en la solicitud: no constituyen autenticación empresarial. No se ha validado una estructura organizacional real ni límites monetarios adicionales.
+Revisión del 2026-10-03 contra `main` (`908ef09`). `gerencia` representa al **CFO simulado**. La demo puede declarar `cfo.demo` como usuario. La API recibe usuario y rol declarados en la solicitud. No se ha validado una estructura organizacional real ni límites monetarios adicionales.
 
 ## Matriz de permisos
 
@@ -28,11 +28,11 @@ Una oferta usa precios y costos vigentes observados, calcula venta neta, margen 
 
 ## Versiones, aprobación y resultados
 
-- Guardar una nota/plazo o añadir/reemplazar la oferta crea una nueva versión. La interfaz muestra lo guardado y exige aprobar esa versión.
-- `aprobar` no acepta parámetros distintos de los guardados. Las alertas con `data_version` exigen versión, fecha y huella vigentes. Las de cartera SQL carecen de esa huella: la interfaz envía versión, pero falta equiparar la invalidación automática por fecha/datos. Editar nunca crea artefactos.
+- Guardar una nota/plazo o añadir/reemplazar la oferta crea una nueva versión. Se consulta lo guardado en el detalle y se aprueba la versión vigente.
+- `aprobar` no acepta parámetros distintos de los guardados. Las alertas con `data_version` exigen versión, fecha y huella vigentes. Las de cartera SQL carecen de esa huella. La invalidación automática por fecha y datos queda pendiente. Editar nunca crea artefactos.
 - La ejecución guarda versión, actor, parámetros y artefactos. Repetirla no los duplica. Una tarea dependiente requiere que los pasos previos estén realizados en orden cronológico.
 - Aprobar, generar artefactos y realizar un contacto son hechos diferentes. `/seguimientos` guarda contactos/observaciones; el monitor de resultados comienza con la fecha de ejecución sandbox.
-- Churn observa recompra, ventas y margen a 7/30/60 días; cartera observa recuperación y persistencia del disparador. Fuera del dataset no se crea revisión y la interfaz indica «no observable». No hay un resultado `no_observable` en el contrato.
+- Churn observa recompra, ventas y margen a 7/30/60 días; cartera observa recuperación y persistencia del disparador. El monitor genera revisiones hasta el fin del dataset.
 - Recompra cierra el episodio de ausencia, sin demostrar recuperación sostenida o efecto de la intervención. En planes ejecutados, el monitor solo resuelve si hay recompra y la señal se apagó; esto incluye deterioro parcial. `estado_episodio` y `estado` del flujo son campos distintos; el cierre manual exige motivo y evidencia actual.
 
 La bitácora conserva decisiones y resultados observados. La memoria de rechazo da contexto a análisis posteriores; no reentrena modelos ni aprende efectos causales. La revisión humana sigue siendo necesaria aunque el decisor asigne confianza alta.

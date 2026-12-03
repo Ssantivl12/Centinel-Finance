@@ -3,8 +3,8 @@
 Revisión del 2026-10-03 contra `main` (`908ef09`). [Arquitectura](../../arquitectura-actual.md) · [operación](../../operacion-y-validacion.md).
 
 El plan de compras no crea alertas por sí mismo; el [escenario de quiebre de stock](../quiebre/README.md) usa su pronóstico cada día para detectar el peligro y llevar las opciones de proveedor, evaluadas por JEV, a la Bandeja. Entrena un LightGBM global con los CSV del kit,
-pronostica por SKU/bodega y convierte la demanda en un plan mensual de compras. La pantalla
-`/inventario` permite filtrar por corte, horizonte, SKU y bodega, y consultar reajustes exactos.
+pronostica por SKU/bodega y convierte la demanda en un plan mensual de compras.
+`GET /inventario/plan` admite filtros por corte, horizonte, SKU y bodega para consultar los reajustes.
 No emite, modifica ni cancela órdenes en la fuente de datos.
 
 ## Ejecutar con el kit local
@@ -40,7 +40,7 @@ $env:INVENTARIO_MODELO_DIR='./artifacts/inventario'
 
 El plan solo necesita `INVENTARIO_KIT_DIR` y sus artefactos. Para que también funcione **Riesgo de quiebre**, configura la fuente de snapshot (`DATABASE_URL` o `CENTINELA_DATOS=csv` más `KIT_DIR`) según [operación](../../operacion-y-validacion.md).
 
-Desde `frontend/`, `corepack pnpm dev` abre la aplicación. El plan no necesita claves de Claude/JEV; el análisis de un quiebre sí.
+Consulta el plan en Swagger con `GET /inventario/plan`. El análisis de un quiebre usa los proveedores de IA configurados.
 Con Docker, configure `KIT_DIR=./data/Kit_Equipos` para la ubicación común de estas guías. Compose monta ese kit y
 `backend/artifacts/` en la API como solo lectura. El entrenamiento se ejecuta antes de iniciar la API;
 un GET nunca entrena. La imagen incluye `libgomp1`, requerido por LightGBM en Linux. Compose monta los artefactos en `/app/artifacts` y configura `INVENTARIO_MODELO_DIR=/app/artifacts/inventario`; convive con los artefactos de pricing en otra subcarpeta.
@@ -141,7 +141,7 @@ caducidad, capacidad ni restricciones contractuales. Las recomendaciones requier
 El contrato `backend/contratos/inventario.py` expone inventario actual, OC pendientes totales y
 retrasadas, demanda de cada mes, stock inicial/final proyectado, seguridad, compra adicional,
 cantidad de orden nueva, total a recibir, reajustes por OC con diferencia exacta y advertencias.
-OpenAPI y los tipos del frontend se regeneran según [contratos y API](../../contratos-y-api.md). El corte del endpoint es independiente del reloj: la pantalla solo lo toma como valor inicial. Estos GET no crean alertas, decisiones ni registros de bitácora. La revisión de compras es humana, fuera del flujo de aprobación implementado para alertas.
+El contrato se exporta según [contratos y API](../../arquitectura/contratos-y-api.md). El corte del endpoint es independiente del reloj. Estos GET no crean alertas, decisiones ni registros de bitácora. La revisión de compras es humana, fuera del flujo de aprobación implementado para alertas.
 
 ## Integración posterior con JEV
 

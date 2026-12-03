@@ -4,6 +4,8 @@ Revisado el 2026-10-03 contra `main` (`908ef09`). Detección, grafo, registro co
 
 **Propósito.** Detectar interrupciones de recompra y deterioro parcial mientras el cliente aún compra. «Cliente en fuga» es el nombre del contrato (`cliente_en_fuga`), no una baja confirmada. La causa solo se afirma cuando la evidencia la sustenta; la mayoría de hallazgos nuevos piden diagnóstico comercial.
 
+La [simulación de diagnóstico](simulacion-diagnostico.md) reproduce la misma ausencia con una restricción financiera, un faltante del SKU habitual o una causa abierta. Incluye revisión por evidencia tardía y recuperación de tareas.
+
 Documentos de esta carpeta: [alcance y límites](alcance-y-limitaciones.md), [datos y reglas](datos-y-reglas.md) y [replay del kit](evaluacion-kit.json). La [arquitectura general](../../arquitectura-actual.md) explica cómo llega la alerta a la API.
 
 ## Qué ocurre de principio a fin

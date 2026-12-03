@@ -33,6 +33,10 @@ Los umbrales SQL están en las dataclasses del Vigía y no se cargan por vigenci
 
 El `impacto_esperado.monto_cop` que produce el catálogo representa el **saldo del tramo** o el **exceso de cupo**. Es importe expuesto, no estimación de cuánto cobrará la acción. La aprobación humana crea artefactos de sandbox; una revisión de cupo no otorga por sí misma una excepción.
 
+## Diseño del simulador de pedidos y Cartera
+
+La [simulación de pedidos y Cartera](simulacion-pedidos.md) implementa la confirmación de pedidos sintéticos al cambiar el tramo de mora. Documenta el cálculo con pagos tardíos, el bloqueo aplicado y el seguimiento de pagos después del saneamiento.
+
 ## Ejemplo verificable: C0496
 
 Al corte 2026-09-30, `backend/tests/test_consultas_db.py` fija los siguientes valores de referencia. Requiere Postgres con el kit cargado para ejecutarse; el mismo expediente precargado se encuentra en `backend/plataforma/datos_ejemplo.json`.
