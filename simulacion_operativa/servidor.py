@@ -9,8 +9,17 @@ import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from agentes_simulacion.adaptador import AdaptadorReproduccion, revision_replay
+from agentes_simulacion.servicio import buscar, buscar_por_hechos, catalogo, investigar
+
 from .enrutador import Ritmo, carpeta_corrida, enrutar, leer_lago
 from .operacion import COLOMBIA, DIA, Configuracion, Operacion
+from .seguimiento import Seguimiento, hechos_visibles
+
+FLUJOS_POR_INCIDENCIA = {
+    "factura": {"mora"}, "bloqueo": {"mora"}, "reposicion": {"stock"},
+    "pedido": {"mora", "stock"}, "oferta": {"descuentos"}, "perdida": {"bajo-costo"},
+}
 
 
 def preparar_reproduccion(eventos, inicio, dias):
@@ -21,6 +30,7 @@ def preparar_reproduccion(eventos, inicio, dias):
     zonas = {}
     historial_solicitudes = defaultdict(lambda: deque(maxlen=6))
     observados = []
+    seguimiento = Seguimiento(inicio)
     for evento in eventos:
         momento = datetime.fromisoformat(evento["disponible_en"])
         if momento >= fin:
@@ -31,8 +41,10 @@ def preparar_reproduccion(eventos, inicio, dias):
         zona = datos.get("bodega") or zonas.get(pedido)
         if zona:
             zonas[identidad] = zona
+        evidencia = {**evento, "zona": zona}
+        seguimiento.observar(evidencia, momento)
         if momento >= inicio:
-            observados.append({**evento, "zona": zona})
+            observados.append(evidencia)
             continue
         if evento["tipo"] == "solicitud_recibida" and datos.get("cliente"):
             historial_solicitudes[datos["cliente"]].append(evento["ocurrio_en"])
@@ -52,6 +64,7 @@ def preparar_reproduccion(eventos, inicio, dias):
         "estado_inicial": {"stock": stock, "transito": transito, "recepciones": recepciones},
         "historial_solicitudes": {cliente: list(fechas) for cliente, fechas in historial_solicitudes.items()},
         "eventos": observados,
+        "seguimiento": seguimiento.episodios(),
     }
 
 
@@ -63,9 +76,10 @@ def reproducir_directa(config):
 
 
 class ServidorSimulacion(SimpleHTTPRequestHandler):
-    def __init__(self, *args, web=None, lago=None, **kwargs):
+    def __init__(self, *args, web=None, lago=None, agentes="adaptativo", **kwargs):
         self.web = web
         self.lago = lago
+        self.agentes = agentes
         super().__init__(*args, directory=web, **kwargs)
 
     def enviar_json(self, valor, estado=200):
@@ -76,6 +90,13 @@ class ServidorSimulacion(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(datos)
+
+    def log_request(self, code="-", size="-"):
+        ruta = urlsplit(self.path).path
+        if ruta.startswith("/api/agentes/"):
+            self.log_message("%s %s %s %s", self.command, ruta, code, size)
+        else:
+            super().log_request(code, size)
 
     def simulacion(self, consulta):
         params = {clave: valores[-1] for clave, valores in parse_qs(consulta).items()}
@@ -101,13 +122,68 @@ class ServidorSimulacion(SimpleHTTPRequestHandler):
         )
         return reproducir_directa(config)
 
+    def consulta_agente(self, url):
+        if self.agentes == "desactivado":
+            return self.enviar_json({"error": "Las investigaciones están desactivadas en este entorno."}, 503)
+        params = parse_qs(url.query)
+        revision = params.get("revision", [""])[-1]
+        if not revision:
+            return self.enviar_json({"error": "Selecciona primero una corrida."}, 400)
+        datos = self.simulacion(url.query)
+        fuente = AdaptadorReproduccion(datos)
+        if fuente.revision != revision:
+            return self.enviar_json({"error": "La fuente cambió desde que cargaste la corrida."}, 409)
+        if url.path == "/api/agentes/casos":
+            return self.enviar_json(catalogo(fuente, self.agentes))
+        if url.path == "/api/agentes/incidencia":
+            return self.investigar_incidencia(datos, params, fuente.revision)
+        caso = buscar(fuente, params.get("caso", [""])[-1])
+        if caso is None:
+            return self.enviar_json({"error": "Ese caso no pertenece a la corrida seleccionada."}, 404)
+        modo = "fijo" if params.get("variante") == ["fijo"] else self.agentes
+        resultado = investigar(fuente, caso, modo)
+        self.log_message("agente id=%s flujo=%s modo=%s estado=%s consultas=%s ms=%.1f",
+                         resultado["id"][:12], caso.flujo, modo, resultado["estado"],
+                         resultado["medicion"]["consultas"], resultado["medicion"]["ms"])
+        return self.enviar_json(resultado)
+
+    def investigar_incidencia(self, datos, params, revision):
+        inicio = datetime.fromisoformat(datos["inicio"])
+        fin = datetime.fromisoformat(datos["fin"])
+        corte = datetime.fromisoformat(params.get("corte", [""])[-1])
+        if corte.utcoffset() is None or not inicio <= corte < fin:
+            return self.enviar_json({"error": "Selecciona un momento dentro de la corrida."}, 400)
+        identidad = params.get("incidencia", [""])[-1]
+        episodio = next((item for item in datos["seguimiento"] if item["id"] == identidad), None)
+        visibles = hechos_visibles(episodio, corte) if episodio else []
+        if not visibles:
+            return self.enviar_json({"error": "La incidencia todavía no está disponible en este momento."}, 404)
+        flujos = FLUJOS_POR_INCIDENCIA.get(episodio["clase"])
+        if not flujos:
+            return self.enviar_json({"investigacion": None})
+        anteriores = {h["id_evento"]: h for h in visibles if datetime.fromisoformat(h["disponible_en"]) < inicio}
+        al_corte = [h for h in datos["eventos"] if datetime.fromisoformat(h["disponible_en"]) <= corte]
+        fuente = AdaptadorReproduccion({**datos, "eventos": [*anteriores.values(), *al_corte]}, revision=revision)
+        caso = buscar_por_hechos(fuente, {h["id_evento"] for h in visibles}, flujos)
+        resultado = investigar(fuente, caso, self.agentes) if caso else None
+        if resultado:
+            self.log_message("agente incidencia id=%s estado=%s consultas=%s", resultado["id"][:12],
+                             resultado["estado"], resultado["medicion"]["consultas"])
+        return self.enviar_json({"investigacion": resultado})
+
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path == "/api/simulacion":
             try:
-                self.enviar_json(self.simulacion(url.query))
+                datos = self.simulacion(url.query)
+                self.enviar_json({**datos, "revision_agentes": revision_replay(datos)})
             except (ValueError, OSError, KeyError, OverflowError) as error:
                 self.enviar_json({"error": str(error)}, 400)
+        elif url.path in ("/api/agentes/casos", "/api/agentes/investigacion", "/api/agentes/incidencia"):
+            try:
+                self.consulta_agente(url)
+            except (ValueError, OSError, KeyError, OverflowError):
+                self.enviar_json({"error": "No se pudo leer esta corrida. Comprueba su configuración y vuelve a cargarla."}, 400)
         elif url.path == "/api/lago":
             disponibles = (
                 sorted(carpeta.name for carpeta in self.lago.iterdir()
@@ -136,10 +212,12 @@ def main():
     cli.add_argument("--puerto", type=int, default=8010)
     cli.add_argument("--web", type=Path, help="Directorio dist del frontend compilado")
     cli.add_argument("--lago", type=Path, help="Volumen con lotes públicos del simulador")
+    cli.add_argument("--agentes", choices=("adaptativo", "fijo", "desactivado"), default="adaptativo",
+                     help="Modo de investigación disponible en este entorno")
     args = cli.parse_args()
     if args.web and not (args.web / "index.html").is_file():
         cli.error("--web debe apuntar a un frontend compilado con index.html")
-    manejador = partial(ServidorSimulacion, web=args.web, lago=args.lago)
+    manejador = partial(ServidorSimulacion, web=args.web, lago=args.lago, agentes=args.agentes)
     with ThreadingHTTPServer((args.host, args.puerto), manejador) as servidor:
         print(f"Simulador disponible en http://{args.host}:{servidor.server_port}", flush=True)
         try:

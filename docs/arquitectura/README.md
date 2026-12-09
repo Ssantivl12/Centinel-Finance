@@ -8,6 +8,7 @@ Documentos de esta sección:
 |---|---|
 | [Datos y corte](datos-y-corte.md) | De dónde salen los datos, qué fecha se considera «hoy» y qué significa cada cifra |
 | [Agentes y decisiones](agentes-y-decisiones.md) | Cómo se investiga una alerta, cómo se verifica y cómo se aprueba y ejecuta |
+| [Agentes sobre la simulación](agentes-simulacion.md) | Cómo se investiga una corrida por adaptador, se comprueba la evidencia y se mide el aporte de las consultas |
 | [Plataforma](plataforma.md) | Cómo funcionan la API, el estado, la persistencia, la cola y los eventos en vivo |
 | [IA y consumo](ia-y-consumo.md) | Qué modelos se usan, para qué, y cómo se registra su costo |
 | [Roles y autoridad](roles-y-autoridad.md) | Quién puede aprobar qué y qué límites tiene esa autoridad |

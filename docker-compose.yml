@@ -20,7 +20,7 @@ services:
 
   migraciones:
     build: ./backend
-    command: ["uv", "run", "--no-dev", "python", "-m", "herramientas.migrar_plataforma"]
+    command: ["python", "-m", "herramientas.migrar_plataforma"]
     environment:
       MIGRATION_DATABASE_URL: postgresql://centinela:${POSTGRES_PASSWORD}@db:5432/centinela
     volumes:

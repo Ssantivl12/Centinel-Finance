@@ -1,3 +1,5 @@
+import { prepararSeguimiento } from "./seguimiento.js";
+
 export const MINUTO = 60_000;
 export const DIA = 24 * 60 * MINUTO;
 const zonaHoraria = "America/Bogota";
@@ -34,9 +36,11 @@ export const FRENTES = ["comercial", "bodega", "logistica", "cartera"];
 
 const FORMATO_HORA = new Intl.DateTimeFormat("es-CO", { timeZone: zonaHoraria, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const FORMATO_DIA = new Intl.DateTimeFormat("es-CO", { timeZone: zonaHoraria, weekday: "short", day: "2-digit", month: "short" });
+const FECHA_CORTA = new Intl.DateTimeFormat("es-CO", { timeZone: zonaHoraria, day: "2-digit", month: "2-digit" });
 const FORMATO_COP = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 
 export const hora = (fecha) => FORMATO_HORA.format(new Date(fecha));
+export const diaCorto = (fecha) => FECHA_CORTA.format(new Date(fecha));
 export const dia = (fecha) => {
   const texto = FORMATO_DIA.format(new Date(fecha)).replaceAll(".", "");
   return texto.charAt(0).toLocaleUpperCase("es-CO") + texto.slice(1);
@@ -73,7 +77,9 @@ export function preparar(datos) {
   return {
     inicio: Date.parse(datos.inicio),
     fin: Date.parse(datos.fin),
+    revisionAgentes: datos.revision_agentes,
     historialSolicitudes: datos.historial_solicitudes ?? {},
+    seguimiento: prepararSeguimiento(datos.seguimiento ?? []),
     eventos,
     ...indexarCortes(datos.estado_inicial ?? {}, eventos),
   };

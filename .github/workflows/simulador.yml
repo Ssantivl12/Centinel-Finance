@@ -1,0 +1,40 @@
+name: Simulador e investigaciones
+on:
+  pull_request:
+    paths:
+      - 'agentes_simulacion/**'
+      - 'simulacion_operativa/**'
+      - 'apps/simulador-web/**'
+      - 'package*.json'
+      - '.github/workflows/simulador.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: python3 -m unittest discover -s simulacion_operativa/pruebas -v
+      - run: python3 -m agentes_simulacion.evaluacion > evaluacion-agentes.json
+      - run: npm run test:simulador
+      - run: npm run build:simulador
+      - name: Empaquetar una versión para staging
+        run: tar --exclude='__pycache__' --exclude='pruebas' -czf simulador-centinel.tar.gz agentes_simulacion simulacion_operativa apps/simulador-web/dist
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: simulador-${{ github.sha }}
+          path: |
+            evaluacion-agentes.json
+            simulador-centinel.tar.gz

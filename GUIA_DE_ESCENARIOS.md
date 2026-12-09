@@ -98,6 +98,10 @@ Para generar una operación compartida con reloj continuo y llegadas variables, 
 
 En la [vista web del simulador](apps/simulador-web/README.md), abre **Escenarios** para consultar los momentos encontrados en la corrida. Puedes abrir la evidencia y saltar al corte en el que estuvo disponible. Para comparar los resultados de generación directa y lotes, conserva la semilla, el perfil y el período, y revisa cuánto cambia la disponibilidad de cada hecho.
 
+En **Agentes**, investiga los casos de la misma corrida sin cambiar sus hechos. La vista identifica quién toma el relevo y permite comparar la revisión fija y adaptativa. [Arquitectura y evaluación](docs/arquitectura/agentes-simulacion.md)
+
+En **Planta**, alterna **Operación normal** y **Con Centinel** en el mismo corte. **Incidencias al corte** conserva los pendientes al avanzar de día y enlaza la evidencia de cada resolución. [Comparación y reglas de cierre](docs/arquitectura/agentes-simulacion.md#operación-normal-y-operación-asistida)
+
 ## Notas y materiales de diseño
 
 - **MemNotes, Agents.** *Learn/Develop philosophy* y *Learn Path* aportan la escalera de complejidad y los milestones, desde fundamentos y evaluación hasta operación, multiagente y valor de negocio. *Tips to Real Production AI/Agentic Systems* aporta la división de autoridad. Las notas de fundamentos, contexto, comparación y evaluaciones de componentes y de punta a punta orientan los criterios de prueba.

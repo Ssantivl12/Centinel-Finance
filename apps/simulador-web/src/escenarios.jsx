@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { rutaAgentes } from "./agentes.jsx";
 import {
   ArrowLeft, ArrowRight, Boxes, CheckCircle2, Crosshair, GitBranch, ReceiptText, Route, Tag,
   TrendingDown, TriangleAlert, UserRoundMinus, Wallet,
@@ -216,6 +217,9 @@ function DetalleCaso({ caso, tituloRef, navegar, reproduccion }) {
         <h1 id="titulo-escenarios" ref={tituloRef} tabIndex={-1}>{titulo}</h1>
       </div>
       <p>{causa}</p>
+      <a className="boton secundario guia-ir-agentes" href={rutaAgentes(caso.id)} onClick={navegar}>
+        Investigar con Centinel
+      </a>
     </header>
 
     <Momentos {...reproduccion} />

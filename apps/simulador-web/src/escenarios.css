@@ -164,3 +164,4 @@
 @media (max-width: 390px) {
   .guia-perfiles dl { grid-template-columns: minmax(0, 1fr); }
 }
+.guia-ir-agentes { margin-top: 12px; text-decoration: none; }

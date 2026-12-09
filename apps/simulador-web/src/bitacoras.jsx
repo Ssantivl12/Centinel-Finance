@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUp, CircleAlert, ClipboardList, Crosshair, TriangleAlert, Truck, Wallet, Warehouse, X } from "lucide-react";
+import { ArrowUp, ClipboardList, Crosshair, TriangleAlert, Truck, Wallet, Warehouse, X } from "lucide-react";
 import { FRENTES, dia, hora, pesos, subtitulo } from "./reproduccion.js";
 
 const AREAS = {
@@ -16,7 +16,7 @@ function Incremento({ aviso }) {
   return aviso && <span key={aviso.limite} className="parte-incremento" aria-hidden="true">+{numero(aviso.cantidad)}</span>;
 }
 
-export function ParteOperativo({ resumen, actividad, avisos, abrirDetalle, panelIncidencias }) {
+export function ParteOperativo({ resumen, avisos }) {
   const { cantidades, enTransito, enRecepcion, metricas } = resumen;
   const activo = metricas.pedidos !== undefined;
   const bajos = metricas.bajos ?? 0;
@@ -56,22 +56,6 @@ export function ParteOperativo({ resumen, actividad, avisos, abrirDetalle, panel
         </a>;
       })}
     </div>
-    <section ref={panelIncidencias} className="parte-incidencias" aria-labelledby="titulo-incidencias">
-      <header>
-        <CircleAlert size={16} strokeWidth={1.6} aria-hidden="true" />
-        <h4 id="titulo-incidencias">Incidencias del día</h4>
-        <strong>{numero(actividad.incidencias)}</strong>
-      </header>
-      {actividad.incidencias > 0 ? <ol className="incidencias-lista">
-        {actividad.hechosConIncidencias.map((evento) => <li key={evento.id_evento}>
-          <button type="button" className={`incidencia${avisos.incidencias.has(evento.id_evento) ? " incidencia-nueva" : ""}`}
-            onClick={() => abrirDetalle(evento)}>
-            <time dateTime={evento.disponible_en}>{hora(evento.tiempo)}</time>
-            <span><strong>{evento.titulo}</strong><small>{AREAS[evento.frente].nombre} · {evento.entidad_id}</small></span>
-          </button>
-        </li>)}
-      </ol> : <p className="incidencias-vacias">Sin incidencias a esta hora</p>}
-    </section>
   </section>;
 }
 

@@ -1,0 +1,115 @@
+[
+  {
+    "id": "cotizacion-enviada-y-aceptada-en-el-mismo-lote",
+    "eventos": [
+      ["cotizacion_enviada", "PED1", "canal_externo", {"cliente": "C-01", "version": 1}],
+      ["cotizacion_aceptada", "PED1", "cliente", {"version": 1}]
+    ],
+    "esperado": [
+      ["descuentos", "enviada", "PED1", "enviada", [1], [2]],
+      ["descuentos", "aceptada", "PED1", "aceptada", [1, 2], []]
+    ]
+  },
+  {
+    "id": "cotizacion-vencida",
+    "eventos": [
+      ["cotizacion_enviada", "PED1", "canal_externo", {"version": 1}],
+      ["cotizacion_vencida", "PED1", "calendario_comercial", {"version": 1}]
+    ],
+    "esperado": [["descuentos", "vencida", "PED1", "vencida", [1, 2], []]]
+  },
+  {
+    "id": "cotizacion-facturada-con-perdida-y-cambio-de-costo",
+    "eventos": [
+      ["costo_actualizado", "SKU1", "proveedor", {"costo_unitario_cop": 100}],
+      ["cotizacion_enviada", "PED1", "canal_externo", {"version": 1}],
+      ["venta_facturada", "FAC1", "facturacion", {"pedido_id": "PED1", "sku": "SKU1", "costo_unitario_cop": 100, "cantidad": 3, "neto_cop": 250}]
+    ],
+    "esperado": [
+      ["descuentos", "facturada", "PED1", "facturada", [2, 3], [1]],
+      ["margen", "costo_en_venta", "FAC1", "costo_en_venta", [1, 3], [2]],
+      ["bajo-costo", "perdida", "FAC1", "perdida", [3], [1, 2]]
+    ]
+  },
+  {
+    "id": "pago-verificado-antes-del-levantamiento",
+    "eventos": [
+      ["tramo_mora_alcanzado", "FAC1", "calendario_financiero", {"cliente": "C-01", "dias_mora": 61, "saldo_cop": 200}],
+      ["bloqueo_despacho_aplicado", "C-01", "cartera", {"factura_id": "FAC1"}],
+      ["pago_verificado", "FAC1", "cartera", {"cliente": "C-01", "importe_cop": 200, "saldo_cop": 0}],
+      ["bloqueo_despacho_levantado", "C-01", "direccion_financiera", {}]
+    ],
+    "esperado": [
+      ["mora", "bloqueo", "C-01", "bloqueo", [2], [3, 4]],
+      ["mora", "pago", "FAC1", "pago", [3], [4]],
+      ["mora", "levantamiento", "C-01", "levantamiento", [4], []]
+    ]
+  },
+  {
+    "id": "recepcion-parcial-y-recepcion-del-saldo",
+    "eventos": [
+      ["oc_vencida", "OC1", "calendario_abastecimiento", {"pendientes": 25}],
+      ["recepcion_registrada", "OC1", "bodega", {"cantidad": 10, "pendientes": 15}],
+      ["recepcion_registrada", "OC1", "bodega", {"cantidad": 15, "pendientes": 0}]
+    ],
+    "esperado": [
+      ["stock", "recepcion_parcial", "OC1", "recepcion_parcial", [2], [3]],
+      ["stock", "recepcion_completa", "OC1", "recepcion_completa", [3], []]
+    ]
+  },
+  {
+    "id": "pausa-sin-evidencia",
+    "historial": {"C-01": [4, 3, 2]},
+    "eventos": [
+      ["solicitud_recibida", "PED1", "cliente", {"cliente": "C-01"}],
+      ["corte_operativo", "corte", "calendario", {}]
+    ],
+    "esperado": [["fuga", "silencio", "C-01", "causa_abierta", [2], [1]]]
+  },
+  {
+    "id": "pausa-con-bloqueo-financiero-y-stock-de-otro-cliente",
+    "historial": {"C-01": [4, 3, 2]},
+    "eventos": [
+      ["solicitud_recibida", "PED1", "cliente", {"cliente": "C-01"}],
+      ["solicitud_recibida", "PED2", "cliente", {"cliente": "C-02"}],
+      ["confirmacion_pendiente", "PED2", "comercial", {"motivo": "stock"}],
+      ["bloqueo_despacho_aplicado", "C-01", "cartera", {"factura_id": "FAC1"}],
+      ["corte_operativo", "corte", "calendario", {}]
+    ],
+    "esperado": [["fuga", "silencio", "C-01", "indicio_financiero", [4, 5], [2, 3]]]
+  },
+  {
+    "id": "pausa-con-un-pedido-en-espera-por-stock",
+    "historial": {"C-01": [4, 3, 2]},
+    "eventos": [
+      ["solicitud_recibida", "PED1", "cliente", {"cliente": "C-01"}],
+      ["confirmacion_pendiente", "PED1", "comercial", {"motivo": "stock"}],
+      ["corte_operativo", "corte", "calendario", {}],
+      ["pedido_confirmado", "PED1", "comercial", {"cliente": "C-01"}]
+    ],
+    "esperado": [["fuga", "silencio", "C-01", "indicio_stock", [2, 3], [4]]]
+  },
+  {
+    "id": "pausa-con-dos-indicios",
+    "historial": {"C-01": [4, 3]},
+    "eventos": [
+      ["solicitud_recibida", "PED1", "cliente", {"cliente": "C-01"}],
+      ["solicitud_recibida", "PED2", "cliente", {"cliente": "C-01"}],
+      ["confirmacion_pendiente", "PED2", "comercial", {"motivo": "stock"}],
+      ["confirmacion_pendiente", "PED1", "comercial", {"motivo": "condicion_financiera"}],
+      ["corte_operativo", "corte", "calendario", {}]
+    ],
+    "esperado": [["fuga", "silencio", "C-01", "indicios_varios", [3, 4, 5], []]]
+  },
+  {
+    "id": "pausa-con-pendiente-resuelto",
+    "historial": {"C-01": [4, 3, 2]},
+    "eventos": [
+      ["solicitud_recibida", "PED1", "cliente", {"cliente": "C-01"}],
+      ["confirmacion_pendiente", "PED1", "comercial", {"motivo": "stock"}],
+      ["pedido_confirmado", "PED1", "comercial", {"cliente": "C-01"}],
+      ["corte_operativo", "corte", "calendario", {}]
+    ],
+    "esperado": [["fuga", "silencio", "C-01", "causa_abierta", [4], [2]]]
+  }
+]

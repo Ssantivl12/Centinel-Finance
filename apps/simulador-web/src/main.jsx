@@ -2,16 +2,19 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "
 import { createRoot } from "react-dom/client";
 import {
   ArrowDown, ChevronDown, ChevronLeft, ChevronRight, Crosshair, Factory, Forklift,
-  Minus, PackageCheck, PanelRightClose, PanelRightOpen, Pause, Play, Plus, Route, SlidersHorizontal, Truck, Warehouse, X,
+  Minus, PackageCheck, PanelRightClose, PanelRightOpen, Pause, Play, Plus, Route, ShieldCheck, SlidersHorizontal, Truck, Warehouse, X,
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "@fontsource/barlow-condensed/latin-600.css";
 import "./estilos.css";
+import { Agentes, RUTA_AGENTES } from "./agentes.jsx";
 import { Bitacoras, DetalleHecho, ParteOperativo } from "./bitacoras.jsx";
 import { Escenarios, RUTA_ESCENARIOS } from "./escenarios.jsx";
 import { momentosDeCorrida } from "./momentos.js";
 import { planificarTrabajo } from "./movimiento.js";
 import { DIA, MINUTO, agruparActividad, cambiosDeReproduccion, dia, focoDe, hora, indiceHasta, observar, preparar } from "./reproduccion.js";
+import { seguimientoAlCorte } from "./seguimiento.js";
+import { DetalleIncidencia, PanelSeguimiento, SelectorCentinel } from "./seguimiento.jsx";
 
 const INICIAL = {
   via: "directa", inicio: "2026-11-23", dias: 7, perfil: "habitual", semilla: 7,
@@ -33,26 +36,33 @@ const ZONAS = [
 ];
 
 const VISTAS = [
-  { id: "planta", titulo: "Planta", href: "/" },
-  { id: "escenarios", titulo: "Escenarios", href: RUTA_ESCENARIOS },
+  { id: "planta", titulo: "Planta", href: "/", contenido: "planta" },
+  { id: "escenarios", titulo: "Escenarios", href: RUTA_ESCENARIOS, contenido: "contenido-escenarios" },
+  { id: "agentes", titulo: "Agentes", href: RUTA_AGENTES, contenido: "contenido-agentes" },
 ];
 
 const ParteOperativoMemo = memo(ParteOperativo);
 const BitacorasMemo = memo(Bitacoras);
 const EscenariosMemo = memo(Escenarios);
+const AgentesMemo = memo(Agentes);
+const PanelSeguimientoMemo = memo(PanelSeguimiento);
+
+function contenidoDe(vista) {
+  return VISTAS.find(({ id }) => id === vista).contenido;
+}
 
 function enfocarContenido() {
-  const id = vistaActual().vista === "planta" ? "planta" : "contenido-escenarios";
-  const destino = document.getElementById(id);
+  const destino = document.getElementById(contenidoDe(vistaActual().vista));
   destino?.scrollIntoView({ block: "start" });
   destino?.focus({ preventScroll: true });
 }
 
 function vistaActual() {
   const { search, hash } = window.location;
-  const vista = new URLSearchParams(search).get("vista") === "escenarios" ? "escenarios" : "planta";
+  const params = new URLSearchParams(search);
+  const vista = VISTAS.find(({ id }) => id === params.get("vista"))?.id || "planta";
   const caso = hash.startsWith("#caso-") ? hash.slice("#caso-".length) : "";
-  return { vista, caso };
+  return { vista, caso, flujo: params.get("flujo") };
 }
 
 function BotonIcono({ icono: Icono, titulo, onClick, disabled }) {
@@ -211,7 +221,7 @@ function ConfiguracionModal({ visible, cerrar, opciones, lago, iniciar }) {
 }
 
 function App() {
-  const [{ vista, caso }, fijarVista] = useState(vistaActual);
+  const [{ vista, caso, flujo }, fijarVista] = useState(vistaActual);
   const [opciones, fijarOpciones] = useState(INICIAL);
   const [corrida, fijarCorrida] = useState(null);
   const [actual, fijarActual] = useState(0);
@@ -223,6 +233,8 @@ function App() {
   const [lago, fijarLago] = useState({ corridas: [] });
   const [zona, fijarZona] = useState(null);
   const [seleccion, fijarSeleccion] = useState(null);
+  const [incidencia, fijarIncidencia] = useState(null);
+  const [centinelActivo, fijarCentinelActivo] = useState(false);
   const [momentoVisto, fijarMomentoVisto] = useState(null);
   const [panelAbierto, fijarPanelAbierto] = useState(() => !matchMedia(PANEL_COMPACTO).matches);
   const [zonasAbiertas, fijarZonasAbiertas] = useState(false);
@@ -266,6 +278,7 @@ function App() {
       fijarActual(datos.inicio + 10.6 * 60 * MINUTO);
       fijarZona(null);
       fijarSeleccion(null);
+      fijarIncidencia(null);
       fijarMomentoVisto(null);
       filtrarIncidencias(false);
       escena.current?.reiniciar();
@@ -362,6 +375,8 @@ function App() {
   const inicioDia = corrida ? corrida.inicio + Math.floor((actual - corrida.inicio) / DIA) * DIA : 0;
   const resumen = useMemo(() => corrida ? observar(corrida, limite, inicioDia) : VACIO, [corrida, limite, inicioDia]);
   const actividad = useMemo(() => agruparActividad(resumen.actividad, inicioDia), [resumen, inicioDia]);
+  const corteSeguimiento = corrida?.eventos[limite - 1]?.tiempo ?? corrida?.inicio ?? 0;
+  const seguimiento = useMemo(() => seguimientoAlCorte(corrida?.seguimiento ?? [], corteSeguimiento), [corrida, corteSeguimiento]);
   const trabajo = useMemo(() => planificarTrabajo(corrida?.eventos || []), [corrida]);
   const momentos = useMemo(() => corrida ? momentosDeCorrida(corrida) : {}, [corrida]);
   const activarZona = useCallback((id) => {
@@ -370,7 +385,16 @@ function App() {
   }, []);
   const abrirDetalle = useCallback((evento) => {
     reproducir(false);
+    fijarIncidencia(null);
     fijarSeleccion(evento);
+  }, []);
+  const abrirIncidencia = useCallback((caso) => {
+    reproducir(false);
+    fijarIncidencia({ caso, corte: corteSeguimiento });
+  }, [corteSeguimiento]);
+  const cambiarModo = useCallback((activo) => {
+    fijarCentinelActivo(activo);
+    if (activo) fijarPanelAbierto(true);
   }, []);
   const volverAPlanta = useCallback(() => {
     if (matchMedia(PANEL_COMPACTO).matches) fijarPanelAbierto(false);
@@ -391,26 +415,34 @@ function App() {
     if (!reproduciendo) fijarMomentoVisto(null);
     reproducir(!reproduciendo);
   };
-  const verConfiguracion = async () => {
+  const verConfiguracion = useCallback(async () => {
     fijarConfigurar(true);
     try {
       const respuesta = await fetch("/api/lago");
       if (respuesta.ok) fijarLago(await respuesta.json());
     } catch { /* La generación directa sigue disponible. */ }
-  };
-  const navegarA = useCallback((href) => {
+  }, []);
+  const recargarCorrida = useCallback(() => abrir(opciones), [abrir, opciones]);
+  const navegarA = useCallback((href, desplazar = true) => {
     const destino = new URL(href, window.location.href).href;
     if (destino === window.location.href) return;
     window.history.pushState(null, "", destino);
     fijarVista(vistaActual());
-    window.scrollTo(0, 0);
+    if (desplazar) window.scrollTo(0, 0);
   }, []);
   const cambiarVista = useCallback((evento) => {
     if (evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
     evento.preventDefault();
     navegarA(evento.currentTarget.href);
     if (evento.currentTarget.getAttribute("href") === "/") volverAPlanta();
+    if (evento.detail === 0 && vistaActual().vista === "agentes") requestAnimationFrame(enfocarContenido);
   }, [navegarA, volverAPlanta]);
+  const cambiarFlujo = useCallback((destino) => {
+    if (typeof destino === "string") return navegarA(destino, false);
+    if (destino.button !== 0 || destino.metaKey || destino.ctrlKey || destino.shiftKey || destino.altKey) return;
+    destino.preventDefault();
+    navegarA(destino.currentTarget.href, false);
+  }, [navegarA]);
   const verMomento = useCallback((momento) => {
     mover(momento.tiempo, true);
     fijarMomentoVisto(momento);
@@ -420,7 +452,7 @@ function App() {
     volverAPlanta();
   }, [activarZona, mover, navegarA, volverAPlanta]);
   const ubicar = (evento) => {
-    if (vista === "escenarios") {
+    if (vista !== "planta") {
       verMomento({ titulo: evento.titulo, tiempo: evento.tiempo, zona: focoDe(evento), evento });
       return;
     }
@@ -430,7 +462,7 @@ function App() {
   };
 
   return <>
-    <a className="saltar-contenido boton primario" href={vista === "planta" ? "#planta" : "#contenido-escenarios"}
+    <a className="saltar-contenido boton primario" href={"#" + contenidoDe(vista)}
       onClick={(evento) => { evento.preventDefault(); enfocarContenido(); }}>Saltar al contenido</a>
     <header className="barra">
       <div className="barra-contenido">
@@ -458,16 +490,20 @@ function App() {
     </header>
     {vista === "escenarios" && <EscenariosMemo casoActivo={caso} navegar={cambiarVista} momentos={momentos}
       cargando={cargando && !corrida} fallo={error && !corrida} verMomento={verMomento} abrirDetalle={abrirDetalle} />}
+    {vista === "agentes" && <AgentesMemo key={corrida?.revisionAgentes} corrida={corrida} opciones={opciones}
+      flujoActivo={flujo} navegarFlujo={cambiarFlujo} abrirDetalle={abrirDetalle} verMomento={verMomento}
+      configurar={verConfiguracion} recargar={recargarCorrida} falloCorrida={error && !corrida} />}
     <main className="vista-planta" hidden={vista !== "planta"}>
-      <section id="planta" className="escenario" aria-labelledby="titulo-planta"
+      <section id="planta" className="escenario" data-centinel={centinelActivo} aria-labelledby="titulo-planta"
         aria-describedby={momentoVisto ? "momento-en-planta" : undefined} ref={planta} tabIndex={-1}>
         <div className="area-visor">
           <header className="planta-cabecera">
             <p className="empresa">Distribuidora Andina</p>
             <h1 id="titulo-planta">Planta de operaciones</h1>
+            {centinelActivo && <p className="centinel-en-planta"><ShieldCheck size={15} aria-hidden="true" /> Centinel activo</p>}
           </header>
           <Planta3D escena={escena} controles={controlesPlanta} lista={plantaLista} fijarLista={fijarPlantaLista}
-            estado={{ visible: vista === "planta" && !configurar && !seleccion,
+            estado={{ visible: vista === "planta" && !configurar && !seleccion && !incidencia,
               reproduciendo, velocidad, actual, corrida, trabajo, zona, avisos: avisos.zonas }} />
         </div>
         <div className="pie-planta">
@@ -488,6 +524,7 @@ function App() {
                 {cargando ? "Cargando" : !corrida ? "Sin datos" : reproduciendo ? "En marcha" : actual >= corrida.fin - 1 ? "Finalizada" : "En pausa"}
               </span>
             </div>
+            <SelectorCentinel activo={centinelActivo} cambiar={cambiarModo} />
             <Reloj corrida={corrida} actual={actual} reproduciendo={reproduciendo} velocidad={velocidad} cambiaVelocidad={cambiaVelocidad} toggle={toggle} mover={mover} />
             <div className="acciones-simulacion">
               <button className="boton secundario mostrar-zonas" type="button" ref={botonZonas} aria-expanded={zonasAbiertas} aria-controls="zonas-simulacion"
@@ -521,8 +558,9 @@ function App() {
           </header>
           <div className="panel-operacion-contenido" id="contenido-panel" role="region" aria-label="Resumen e incidencias"
             tabIndex={0} hidden={!panelAbierto}>
-            <ParteOperativoMemo resumen={resumen} actividad={actividad} avisos={avisos} abrirDetalle={abrirDetalle}
-              panelIncidencias={panelIncidencias} />
+            <PanelSeguimientoMemo grupos={seguimiento} activo={centinelActivo} abrir={abrirIncidencia}
+              inicio={corrida?.inicio} avisos={avisos} panelIncidencias={panelIncidencias} />
+            <ParteOperativoMemo resumen={resumen} avisos={avisos} />
           </div>
           <footer className="panel-operacion-pie" hidden={!panelAbierto}>
             <a className="boton secundario enlace-bitacoras" href="#actividad-corrida">
@@ -534,6 +572,8 @@ function App() {
       <BitacorasMemo actividad={actividad} diaActivo={inicioDia} soloIncidencias={soloIncidencias}
         filtrar={filtrarIncidencias} abrirDetalle={abrirDetalle} />
     </main>
+    <DetalleIncidencia seleccion={incidencia} activo={centinelActivo} opciones={opciones}
+      revision={corrida?.revisionAgentes} inicio={corrida?.inicio} cerrar={() => fijarIncidencia(null)} abrirHecho={abrirDetalle} />
     <DetalleHecho evento={seleccion} cerrar={() => fijarSeleccion(null)} ubicar={ubicar} />
     <ConfiguracionModal visible={configurar} opciones={configSolicitada.current} lago={lago} cerrar={() => fijarConfigurar(false)} iniciar={(config) => {
       fijarConfigurar(false);
