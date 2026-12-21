@@ -7,7 +7,6 @@ from typing import Any
 
 from contratos.consulta import ConsultaRegistrada
 
-# 48.647.744 · 29,8 · 14,1 · 2026 · 48,6 millones. No toma dígitos pegados a letras o guiones bajos (C0496, 1_15).
 NUMERO = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?(?!\w)(\s*(?:millones|M)\b)?")
 
 
@@ -114,7 +113,6 @@ def verificar_analisis(analisis: dict[str, Any], consultas: dict[str, ConsultaRe
                     fallas.append('Cifra sin referencia válida a su métrica')
             texto=afirmacion['texto'].lower()
             if re.search(r'\b(pesos|deuda|saldo|ventas|margen en pesos)\b|\$',texto) and not any(r['unidad']=='COP' for r in referencias):
-                # Una participación porcentual de cartera no afirma un monto monetario.
                 if '%' not in texto and 'porcentaje' not in texto:
                     fallas.append('El texto afirma dinero pero cita una magnitud no monetaria')
         for valor in afirmacion["valores"]:

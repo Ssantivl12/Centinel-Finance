@@ -52,9 +52,6 @@ def _alerta(tipo, entidad, clave, titulo, severidad, impacto, confianza, metrica
         historial_estados=[CambioEstado(estado=EstadoAlerta.nueva, actor="vigia", en=ahora)], creada_en=ahora)
 
 
-# ----------------------------------------------------------------------------------------
-# 1 · Alza de costo del proveedor sin ajuste de precio (disparador 1)
-# ----------------------------------------------------------------------------------------
 def alza_costo_proveedor(reg: Registro, corte: date) -> list[Alerta]:
     todas = reg.ejecutar("alza_costo_sin_ajuste", corte, umbral=config.UMBRAL_ALZA_COSTO, proveedor_id=TODOS).filas
     por_prov: dict[str, list[dict]] = defaultdict(list)
@@ -77,8 +74,6 @@ def alza_costo_proveedor(reg: Registro, corte: date) -> list[Alerta]:
         bajo_min = [s for s in skus if s["margen_desde_alza_pct"] is not None
                     and s["margen_desde_alza_pct"] < s["margen_minimo_pct"]]
         salto = any(s["salto_max_pct"] > 100 * config.UMBRAL_ALZA_COSTO for s in skus)
-        # Un salto de costo en una sola vigencia es la señal fuerte; la deriva mensual acumulada también
-        # incumple OPE-POL-007 §4 pero va al Digest salvo que ya deje ventas bajo el costo (precisión).
         if salto and (bajo_costo or bajo_min):
             sev = Severidad.critica
         elif salto or bajo_costo:
@@ -119,9 +114,6 @@ def alza_costo_proveedor(reg: Registro, corte: date) -> list[Alerta]:
     return alertas
 
 
-# ----------------------------------------------------------------------------------------
-# 2 · Descuentos fuera de política por vendedor (COM-POL-002 §2, §3 y §5)
-# ----------------------------------------------------------------------------------------
 def _racha(semanas: list[str], corte: date) -> int:
     """Semanas consecutivas con líneas fuera de política que terminan en la semana del corte o la anterior."""
     inicio = corte - timedelta(days=corte.weekday())
@@ -144,7 +136,7 @@ def descuentos_vendedor(reg: Registro, corte: date) -> list[Alerta]:
         racha = _racha([r["semana"] for r in filas], corte)
         recientes = [r for r in filas if date.fromisoformat(r["semana"]) >= corte - timedelta(days=35)]
         if not recientes:
-            continue  # incumplimientos viejos y aislados: no generan alerta nueva
+            continue
         q_sem = reg.ejecutar("descuentos_fuera_politica_semana", corte, vendedor_id=vid)
         q_ven = reg.ejecutar("vendedor", corte, vendedor_id=vid)
         desde = min(r["semana"] for r in (q_sem.filas[-racha:] if racha else recientes))
@@ -177,9 +169,6 @@ def descuentos_vendedor(reg: Registro, corte: date) -> list[Alerta]:
     return alertas
 
 
-# ----------------------------------------------------------------------------------------
-# 3 · Precio distinto al de lista (candidato a escenario oculto)
-# ----------------------------------------------------------------------------------------
 def precio_vs_lista(reg: Registro, corte: date) -> list[Alerta]:
     todas = reg.ejecutar("precio_vs_lista", corte, dias=config.DIAS_VENTANA_PRECIO, sku=TODOS).filas
     alertas = []
@@ -208,9 +197,6 @@ def precio_vs_lista(reg: Registro, corte: date) -> list[Alerta]:
     return alertas
 
 
-# ----------------------------------------------------------------------------------------
-# 4 · Venta bajo costo: se atribuye a su causa y se fusiona con la alerta de esa causa
-# ----------------------------------------------------------------------------------------
 def venta_bajo_costo(reg: Registro, corte: date, proveedores_con_alza: set[str]) -> list[Alerta]:
     q = reg.ejecutar("venta_bajo_costo", corte, dias=config.DIAS_VENTANA_PRECIO)
     grupos: dict[str, list[dict]] = defaultdict(list)

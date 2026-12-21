@@ -91,6 +91,8 @@ class Seguimiento:
                 cerrar("entrega", nota)
         elif tipo == "cotizacion_enviada" and evento.get("fuente") == "canal_externo" and not datos.get("autorizacion"):
             abrir("oferta", "Cotización fuera de revisión", "El canal externo registró el envío sin autorización")
+        elif tipo == "oferta_retirada":
+            cerrar("oferta", "Comercial retiró la versión original. El envío irregular queda registrado")
         elif tipo in ("cotizacion_aceptada", "cotizacion_vencida"):
             oferta = self.pendientes.get(("oferta", entidad))
             if oferta and oferta["hitos"][0]["hecho"]["datos"].get("version") == datos.get("version"):

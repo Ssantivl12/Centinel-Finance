@@ -71,7 +71,7 @@ def nodo_analista(s: Estado) -> Estado:
         datos["texto_externo"] = s["textos_externos"]
     salida = agentes.llamar(agentes.SYSTEM_ANALISTA, datos, agentes.TOOL_ANALISTA, s["uso"], s.get("error_verificacion"))
     if salida:
-        return {"analisis": salida, "motor_analista": config.MODELO_RAZONAMIENTO, "intentos": s["intentos"] + 1}
+        return {"analisis": salida, "motor_analista": s["uso"].modelos[-1] if s["uso"].modelos else "modelo", "intentos": s["intentos"] + 1}
     return {"analisis": agentes.analisis_plantilla(s["alerta"], s["evidencia"]), "motor_analista": "plantilla",
             "intentos": s["intentos"] + 1}
 
@@ -86,7 +86,6 @@ def nodo_verificar_analisis(s: Estado) -> Estado:
         return {"error_verificacion": None}
     error = "; ".join(v.cifras_no_verificadas[:5]) or "sin afirmaciones válidas"
     if s["motor_analista"] != "plantilla" and s["intentos"] >= 2:
-        # Dos intentos del modelo fallaron: se usa la plantilla (también verificada) y queda registrado
         plantilla = agentes.analisis_plantilla(s["alerta"], s["evidencia"])
         plantilla["riesgos_y_supuestos"] = plantilla["riesgos_y_supuestos"] + [
             "El texto del analista se generó con plantilla porque el modelo no pasó el verificador de cifras"]
@@ -109,7 +108,7 @@ def nodo_estrategia(s: Estado) -> Estado:
         salida = agentes.estrategia_plantilla(s["alerta"], s["analisis"], alternativas)
         salida["motor"] = "plantilla"
     else:
-        salida["motor"] = config.MODELO_RAZONAMIENTO
+        salida["motor"] = s["uso"].modelos[-1] if s["uso"].modelos else "modelo"
         consultas = {c.query_id: c for c in s["evidencia"]}
         if sim:
             consultas[sim["query_id"]] = s["reg"].consultas[sim["query_id"]]

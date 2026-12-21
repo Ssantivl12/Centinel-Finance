@@ -48,7 +48,7 @@ class AdaptadorReproduccion:
             tipo, datos = hecho.tipo, hecho.datos
             if tipo == "solicitud_recibida":
                 pedidos_cliente[hecho.entidad] = datos.get("cliente")
-            if tipo in {"cotizacion_enviada", "revision_resuelta", "cotizacion_aceptada",
+            if tipo in {"solicitud_recibida", "cotizacion_enviada", "revision_resuelta", "cotizacion_aceptada",
                         "cotizacion_vencida", "pedido_confirmado", "confirmacion_pendiente", "ventana_vencida"}:
                 indices[Consulta.PEDIDO, hecho.entidad].append(hecho)
             if tipo == "venta_facturada" and datos.get("pedido_id"):
@@ -83,7 +83,6 @@ class AdaptadorReproduccion:
                 }]
             return tuple(hechos[-8:])
 
-        # Por pedido interesa su último estado. Una confirmación posterior cierra el pendiente.
         tipos = {"confirmacion_pendiente", "pedido_confirmado", "ventana_vencida"}
         ultimos = {}
         motivo = "stock" if consulta == Consulta.ABASTECIMIENTO else "condicion_financiera"

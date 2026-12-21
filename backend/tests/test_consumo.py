@@ -81,7 +81,7 @@ def test_endpoint_vacio_y_con_uso(monkeypatch):
     vacio = cliente.get('/consumo-ia')
     assert vacio.status_code == 200
     assert vacio.json()['llamadas'] == 0 and vacio.json()['desde'] is None
-    assert len(vacio.json()['proveedores']) == 2
+    assert len(vacio.json()['proveedores']) == 3
     almacen.registrar_uso_ia(dict(proveedor='jev', modelo='jev-1.13.0', tokens_entrada=100, tokens_salida=5, costo_usd=.0000042))
     respuesta = cliente.get('/consumo-ia').json()
     assert respuesta['llamadas'] == 1 and respuesta['tokens'] == 105

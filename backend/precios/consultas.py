@@ -18,7 +18,7 @@ from typing import Any
 from contratos.consulta import ConsultaRegistrada
 from precios.fuente import Fuente
 
-TODOS = "*"  # valor de los filtros opcionales: '*' = sin filtro
+TODOS = "*"
 
 
 @dataclass(frozen=True)
@@ -26,10 +26,10 @@ class DefinicionConsulta:
     nombre: str
     descripcion: str
     sql: str
-    redondeo: dict[str, int] = field(default_factory=dict)  # columna → decimales (0 = entero)
-    calcular: tuple[tuple[str, str], ...] = ()               # columnas derivadas (nombre, expresión Python)
-    ocultar: tuple[str, ...] = ()                            # columnas auxiliares que no se muestran
-    orden: tuple[str, ...] = ()                              # orden de columnas a mostrar (opcional)
+    redondeo: dict[str, int] = field(default_factory=dict)
+    calcular: tuple[tuple[str, str], ...] = ()
+    ocultar: tuple[str, ...] = ()
+    orden: tuple[str, ...] = ()
 
 
 CATALOGO: dict[str, DefinicionConsulta] = {}
@@ -42,7 +42,6 @@ def _def(nombre, descripcion, sql, redondeo=None, calcular=(), ocultar=(), orden
 
 _CORTE = "CAST(:corte AS DATE)"
 
-# Alza de costo frente al costo que había cuando se fijó el precio de lista vigente (OPE-POL-007 §4)
 _CTE_ALZAS = f"""
 WITH pv AS (SELECT sku, precio_lista, fecha_vigencia,
                    row_number() OVER (PARTITION BY sku ORDER BY fecha_vigencia DESC) AS rn
@@ -216,9 +215,6 @@ SELECT p.sku, p.nombre, p.linea, p.proveedor_id, p.clase_abc, m.margen_minimo_pc
 FROM v_productos p JOIN v_margen_minimo_linea m ON m.linea = p.linea WHERE p.sku = :sku""")
 
 
-# ----------------------------------------------------------------------------------------
-# Ejecución y registro
-# ----------------------------------------------------------------------------------------
 def _valor(x: Any) -> Any:
     if isinstance(x, Decimal):
         return float(x)
@@ -226,7 +222,7 @@ def _valor(x: Any) -> Any:
         return x.date().isoformat()
     if isinstance(x, date):
         return x.isoformat()
-    if hasattr(x, "item"):  # numpy
+    if hasattr(x, "item"):
         return x.item()
     return x
 
@@ -240,7 +236,7 @@ def _redondear(v: Any, dec: int | None) -> Any:
 @dataclass
 class Resultado:
     consulta: ConsultaRegistrada
-    filas: list[dict[str, Any]]  # resultado completo como diccionarios (aunque la consulta se guarde recortada)
+    filas: list[dict[str, Any]]
 
 
 class Registro:
@@ -262,7 +258,7 @@ class Registro:
         for fila in crudas:
             r = {c: _valor(v) for c, v in zip(cols, fila)}
             for col, expr in d.calcular:
-                r[col] = eval(expr, {}, dict(r))  # expresiones fijas del catálogo, no entrada del usuario
+                r[col] = eval(expr, {}, dict(r))
             filas.append({c: _redondear(v, d.redondeo.get(c)) for c, v in r.items()})
         columnas = list(d.orden) or [c for c in list(cols) + [c for c, _ in d.calcular] if c not in d.ocultar]
         visibles = [[f[c] for c in columnas] for f in filas]

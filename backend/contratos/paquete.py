@@ -135,7 +135,7 @@ class Trazas(BaseModel):
     modelos: list[str]
     prompt_version: str
     tokens: int = Field(ge=0)
-    costo_usd: float = Field(ge=0)
+    costo_usd: float | None = Field(ge=0)
 
 
 class RechazoPrevio(BaseModel):
@@ -244,6 +244,7 @@ class TipoDecision(StrEnum):
 
 
 class DecisionHumana(BaseModel):
+    id_solicitud: str | None = Field(None, min_length=1, max_length=96, pattern=r"^[A-Za-z0-9._-]+$")
     decision: TipoDecision
     accion_id: str | None = None
     parametros: dict[str, Any] | None = None
@@ -251,7 +252,7 @@ class DecisionHumana(BaseModel):
     motivo_categoria: MotivoRechazo | None = Field(None, description='Clasificación del rechazo; sin ella se registra como otro')
     usuario: str = Field(min_length=1)
     rol: str = Field(min_length=1)
-    version_paquete: int | None = Field(default=None, ge=1)
+    version_paquete: int = Field(ge=1)
 
     @model_validator(mode="after")
     def _campos_por_decision(self) -> "DecisionHumana":

@@ -16,7 +16,7 @@ from plataforma.app import almacen
 from tests.falsos import ClaudeFalso, decisor_ok
 from vigia import descuentos as vigia
 
-CORTE = date(2026, 9, 30)              # miércoles: la última semana cerrada es la del 21 al 27
+CORTE = date(2026, 9, 30)
 SEMANA = date(2026, 9, 21)
 GERENCIA = {"usuario": "gerencia.comercial", "rol": "gerencia"}
 CIUDAD = {"V01": "Barranquilla", "V02": "Cartagena", "V03": "Barranquilla", "V04": "Cartagena",
@@ -56,7 +56,7 @@ class Datos:
 def datos():
     d = Datos()
     for v in CIUDAD:
-        d.semanas(date(2026, 6, 1), SEMANA, v)        # historia en política para todos
+        d.semanas(date(2026, 6, 1), SEMANA, v)
     return d
 
 
@@ -75,20 +75,20 @@ def test_reglas_y_semanas_salen_de_la_politica():
 
 def test_cada_regla_de_la_politica_decide_pasa_o_no_pasa(datos):
     dia = SEMANA+timedelta(days=2)
-    datos.linea(dia, "V01", descuento=10)                      # en el tope
-    datos.linea(dia, "V01", descuento=12, aprobacion="S")      # con aprobación, bajo el tope especial
-    datos.linea(dia, "V02", descuento=12)                      # sobre el tope sin la marca
-    datos.linea(dia, "V03", descuento=14, aprobacion="S")      # sobre el tope especial aun con la marca
-    datos.linea(dia, "V04", descuento=0, precio=80)            # precio fuera de lista: 20% efectivo
-    datos.linea(dia, "V05", descuento=5, costo=98)             # bajo costo con descuento permitido
-    datos.linea(dia, "V06", descuento=12, costo=95)            # fuera de política y bajo costo
+    datos.linea(dia, "V01", descuento=10)
+    datos.linea(dia, "V01", descuento=12, aprobacion="S")
+    datos.linea(dia, "V02", descuento=12)
+    datos.linea(dia, "V03", descuento=14, aprobacion="S")
+    datos.linea(dia, "V04", descuento=0, precio=80)
+    datos.linea(dia, "V05", descuento=5, costo=98)
+    datos.linea(dia, "V06", descuento=12, costo=95)
     c = control_semanal(datos.snapshot())
     assert fila(c, "V01")["resultado"] == "PASA"
     assert fila(c, "V02")["lineas_sobre_tope_sin_aprobacion"] == 1 and fila(c, "V02")["lineas_aprobables"] == 1
     assert fila(c, "V03")["lineas_sobre_tope_especial"] == 1 and fila(c, "V03")["lineas_aprobables"] == 0
     v4 = fila(c, "V04")
     assert v4["resultado"] == "NO PASA" and v4["lineas_precio_fuera_lista"] == 1 and v4["descuento_max_pct"] == 20
-    assert v4["exceso_descuento_cop"] == 100       # 10 u x lista 100 x (20% - 10%)
+    assert v4["exceso_descuento_cop"] == 100
     v5 = fila(c, "V05")
     assert v5["resultado"] == "PASA" and v5["lineas_bajo_costo_dentro_tope"] == 1
     v6 = fila(c, "V06")
@@ -96,10 +96,10 @@ def test_cada_regla_de_la_politica_decide_pasa_o_no_pasa(datos):
 
 
 def test_dos_semanas_seguidas_quitan_la_facultad_de_cotizar(datos):
-    datos.linea(SEMANA-timedelta(days=13), "V02", descuento=12)   # semana del 7: falla
-    datos.linea(SEMANA-timedelta(days=5), "V03", descuento=12)    # semana del 14: falla
-    datos.linea(SEMANA+timedelta(days=1), "V02", descuento=12)    # semana del 21: falla tras una que pasa
-    datos.linea(SEMANA+timedelta(days=1), "V03", descuento=12)    # semana del 21: segunda seguida
+    datos.linea(SEMANA-timedelta(days=13), "V02", descuento=12)
+    datos.linea(SEMANA-timedelta(days=5), "V03", descuento=12)
+    datos.linea(SEMANA+timedelta(days=1), "V02", descuento=12)
+    datos.linea(SEMANA+timedelta(days=1), "V03", descuento=12)
     c = control_semanal(datos.snapshot())
     assert fila(c, "V02")["semanas_consecutivas_no_pasa"] == 1 and not fila(c, "V02")["pierde_facultad_cotizar"]
     assert fila(c, "V03")["semanas_consecutivas_no_pasa"] == 2 and fila(c, "V03")["pierde_facultad_cotizar"]
@@ -125,7 +125,7 @@ def test_detector_una_alerta_por_vendedor_y_semana(datos):
     revision = [e for e in almacen.bitacora if e.tipo == "control_descuentos_semanal"][-1]
     assert revision.datos["no_pasan"] == ["V02"] and revision.datos["semana_fin"] == "2026-09-27"
     almacen.reiniciar(None)
-    assert vigia.barrer(almacen, s) == nuevas                     # un reinicio vuelve a revisar
+    assert vigia.barrer(almacen, s) == nuevas
 
 
 def test_medidas_obligatorias_estan_en_todas_las_alternativas(datos):
@@ -154,7 +154,7 @@ def test_mismo_precio_fuera_de_lista_en_varios_vendedores_se_marca_sin_eximir(da
 
 
 def test_beneficio_compara_con_pares_de_la_region(datos):
-    for v in ("V01", "V02"):                                       # base: misma venta
+    for v in ("V01", "V02"):
         datos.semanas(date(2026, 7, 27), date(2026, 8, 17), v)
     datos.semanas(date(2026, 8, 31), SEMANA, "V02", descuento=20, cantidad=30)
     datos.semanas(date(2026, 8, 31), SEMANA, "V01", cantidad=10)
@@ -231,10 +231,10 @@ def test_otro_rol_no_aprueba_ni_cambia_el_vendedor(datos):
     ident, orquestador, _ = _orquestar(datos, [_analisis])
     from agentes.ejecutor import AccionNoPermitida
     with pytest.raises(AccionNoPermitida):
-        orquestador.validar_decision(ident, DecisionHumana(decision="aprobar", accion_id="aplicar_politica_descuentos",
+        orquestador.validar_decision(ident, DecisionHumana(decision="aprobar", version_paquete=1, accion_id="aplicar_politica_descuentos",
                                                             usuario="ventas", rol="comercial"))
     with pytest.raises(AccionNoPermitida):
-        orquestador.validar_decision(ident, DecisionHumana(decision="editar", accion_id="aplicar_politica_descuentos",
+        orquestador.validar_decision(ident, DecisionHumana(decision="editar", version_paquete=1, accion_id="aplicar_politica_descuentos",
             parametros={"vendedor_id": "V01", "nota": "", "plazo_dias": 2}, **GERENCIA))
 
 
@@ -263,12 +263,12 @@ def test_api_descuento_en_el_limite_y_medidas_por_reincidencia(monkeypatch, dato
     datos.linea(SEMANA-timedelta(days=5), "V02", descuento=12)
     dia = SEMANA + timedelta(days=1)
     for vendedor, precio, aprobacion in (
-        ("V01", 89.95, "N"),  # 10,05% efectivo, en el límite de tolerancia.
-        ("V02", 89.94, "N"),  # 10,06%, fuera de política por segundo cierre.
-        ("V03", 89.96, "N"),  # 10,04%, dentro de la tolerancia.
-        ("V04", 89.94, "S"),  # El mismo 10,06%, con aprobación especial.
-        ("V05", 86.95, "S"),  # 13,05%, en el límite especial.
-        ("V06", 86.94, "S"),  # 13,06%, por encima incluso con aprobación.
+        ("V01", 89.95, "N"),
+        ("V02", 89.94, "N"),
+        ("V03", 89.96, "N"),
+        ("V04", 89.94, "S"),
+        ("V05", 86.95, "S"),
+        ("V06", 86.94, "S"),
     ):
         datos.linea(dia, vendedor, descuento=0, precio=precio, cantidad=100, aprobacion=aprobacion)
 

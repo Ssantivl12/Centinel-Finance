@@ -6,7 +6,7 @@ Revisión del 2026-10-03 contra `main` (`908ef09`). Cubre los cuatro tipos finan
 
 La [simulación de pedidos y Cartera](simulacion-pedidos.md) permite reproducir el paso a contado, el pago tardío y la observación del comportamiento posterior.
 
-Documentos de esta carpeta: [replay del kit y semillas del generador](evaluacion-kit.json). La [guía de consultas, reglas y evidencia](consultas-y-politica.md) explica las fórmulas y el ejemplo `A-0001`. La [arquitectura general](../../arquitectura-actual.md) sitúa este escenario en el flujo de agentes.
+Documentos de esta carpeta: [replay del kit y semillas del generador](evaluacion-kit.json). La [guía de consultas, reglas y evidencia](consultas-y-politica.md) explica las fórmulas y el ejemplo `A-0001`. La [arquitectura general](../../arquitectura/README.md) sitúa este escenario en el flujo de agentes.
 
 ## Estado de implementación
 
@@ -18,7 +18,7 @@ Triage: la tendencia va a la Bandeja; la concentración y el tramo de más de 60
 
 La evidencia de los agentes sale de SQL (detección por mediana, tendencia mensual, antigüedad, exposición y riesgo ML de `backend/agentes/riesgo_mora.py`). Sin base de datos, `backend/datos/mora.py` aporta tendencia/saldos desde CSV para un expediente ya existente; no calcula la misma mediana SQL ni el modelo de riesgo. `backend/vigia/mora_snapshot.py` conserva el detector OR de vencimiento >15 días, saldo >cupo o deterioro >50% para `herramientas/evaluar_kit.py`; no corre en la API.
 
-`/simulacion/evaluar` no detecta cartera. `/simulacion/avanzar` consulta SQL una vez en su día final, aunque avance varios días; usa pasos de un día para reproducir fechas de primera detección. Sin `DATABASE_URL`, `/cartera/control` devuelve 503 y no hay detección ni verificación financiera. El modo `catalogo` de políticas cubre todos los tipos; pgvector todavía carece del mapeo de los tres tipos financieros adicionales.
+`/simulacion/evaluar` no detecta cartera. `/simulacion/avanzar` consulta SQL una vez en su día final, aunque avance varios días; usa pasos de un día para reproducir fechas de primera detección. Sin `DATABASE_URL`, `/cartera/control` devuelve 503 y no hay detección ni verificación financiera. Los cuatro tipos financieros consultan el módulo `mora` en pgvector y conservan las reglas del catálogo.
 
 ## Recorrido
 
@@ -59,21 +59,21 @@ Lectura:
 - **Concentración temprana.** En cuatro de los cinco datasets el cliente sembrado también recibe una alerta de concentración en noviembre de 2025, antes de la rampa: es el mayorista más grande y el vencido total de la empresa todavía es pequeño. Cumple FIN-POL-004 sección 5, pero no anticipa la mora sembrada.
 - **Vencido, sobrecupo y escalamiento.** Son incumplimientos de política sobre datos sintéticos con impagos aleatorios del generador; no hay etiqueta para medir si son casos comercialmente relevantes. El replay informa su volumen, no su precisión.
 - **Kit oficial y semilla 7.** El generador público con su semilla por defecto siembra a C0083, no a C0496: el dataset oficial no es esa salida del generador. Las semillas prueban que el detector no depende de los ID del kit.
-- La evaluación multisemilla anterior de `docs/evaluacion-kit.json` midió el detector de snapshot (`vigia/mora_snapshot.py`), que marcaba entre 83 y 109 clientes por corte; no describe el Vigía que corre en la API.
+- La evaluación multisemilla anterior de [la matriz del kit](../../reto/evaluacion-kit.json) midió el detector de snapshot (`vigia/mora_snapshot.py`), que marcaba entre 83 y 109 clientes por corte; no describe el Vigía que corre en la API.
 
 Para repetirlo, con la base de Docker en marcha y un usuario que pueda crear bases:
 
 ```powershell
 Set-Location backend
-uv run python -m herramientas.evaluar_mora --kit ../data/Kit_Equipos --admin-url postgresql://centinela:<clave>@localhost:5432/postgres --semillas 7 17 29 123 --salida ../docs/escenarios/mora/evaluacion-kit.json
+uv run python -m herramientas.evaluar_mora --kit ../data/Kit_Equipos --admin-url postgresql://centinela:<clave>@localhost:5432/postgres --semillas 7 17 29 123 --salida ../docs/modulos/cartera/evaluacion-kit.json
 ```
 
 ## Verificación y límites
 
 El caso C0496 ilustra el kit al 2026-09-30: saldo vencido de **$48.647.744 COP**, **14,1%** del vencido total; saldo abierto **$89.461.493** frente a cupo **$79.000.000**. La tendencia de facturas ya pagadas sube de **29,9 días** (octubre de 2025) a **65,9 días** (julio de 2026). El máximo atraso de una factura abierta es **34 días**. Son referencias de la prueba SQL `backend/tests/test_consultas_db.py`, que requiere Postgres y se omite si no está disponible. El JSON de ejemplo está conciliado con 29,9 para octubre; no se presenta como una consulta nueva.
 
-La tendencia mensual usa solo **pagos observados** y puede sesgar el promedio reciente; el detector es una mediana distinta que incluye facturas maduras sin pago como cota inferior. La evidencia de saldos descuenta pagos parciales, pero el detector de tendencia, el ML y el monitor de recuperación presuponen pagos completos: no generalizan a cualquier esquema de abonos.
+La tendencia mensual cuenta una vez cada factura liquidada al corte. El detector usa la mediana e incluye las facturas maduras aún abiertas como cota inferior. El riesgo descuenta los abonos conocidos en cada fecha. El monitor compara los cobros con el saldo pendiente de cada factura vencida al ejecutar. Una reversión puede reabrir deuda y un sobrepago no compensa otra factura.
 
 El monitor exige ≥90% de recuperación y desaparición del disparador; a los 60 días sin cumplirlo queda `sin_resolver`. Las fechas posteriores al fin del kit no se revisan. La API permite cierre manual de `mora_creciente`, pero no de los otros tres tipos financieros.
 
-El Vigía SQL no filtra vigencia documental y puede crear alertas en 2025; la política disponible comienza en 2026. Las alertas SQL tampoco llevan `data_version`, por lo que falta equiparar su invalidación de propuestas por corte/huella a la de snapshots. Son [pendientes actuales](../../estado-y-pendientes.md). El kit no aporta motivos del atraso, historial completo de acuerdos ni efecto causal de las intervenciones.
+El Vigía de la API comprueba la vigencia de FIN-POL-004. Tras un barrido completo sin la señal se conserva `fin_senal`. Su reaparición abre un episodio vinculado al anterior. La propuesta SQL lleva una huella de tendencia, detección, antigüedad y exposición del cliente. Se vuelve a leer al decidir y antes de ejecutar. El kit no aporta motivos del atraso, historial completo de acuerdos ni efecto causal de las intervenciones. Consulta los [pendientes actuales](../../estado-y-pendientes.md).

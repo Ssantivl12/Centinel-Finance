@@ -12,9 +12,8 @@ def recuperar(alerta, politicas):
         return politicas, None
     if modo != 'pgvector':
         raise FalloAgente('configuracion_politicas_invalida', 'POLITICAS_BUSQUEDA debe ser catalogo o pgvector')
-    modulo = {'mora_creciente': 'mora', 'cliente_en_fuga': 'churn', 'descuento_fuera_politica': 'descuentos',
-              'margen_erosion': 'pricing', 'precio_fuera_lista': 'pricing',
-              'quiebre_stock': 'inventario'}[alerta.tipo]
+    from agentes.escenarios import ESCENARIOS
+    modulo = ESCENARIOS[alerta.tipo].modulo_politicas
     try:
         resultado = buscar_configurado(modulo=modulo, corte=alerta.fecha_simulada,
                                        consulta=alerta.titulo[:2000], limite=8)
@@ -28,7 +27,6 @@ def recuperar(alerta, politicas):
         if p is None or p.huella != f.huella:
             raise FalloAgente('politicas_desactualizadas', 'El catálogo cambió durante la ejecución; reinicie la API')
         relevantes.append(p)
-    # La similitud prioriza el contexto, pero nunca elimina prohibiciones o reglas de negocio.
     seleccionadas = {p.chunk_id for p in relevantes}
     ordenadas = (*relevantes, *(p for p in politicas if p.chunk_id not in seleccionadas))
     traza = {'perfil': resultado.perfil, 'catalogo_sha256': resultado.catalogo_sha256,

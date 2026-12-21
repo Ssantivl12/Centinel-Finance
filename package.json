@@ -5,6 +5,7 @@
   "scripts": {
     "dev:simulador": "npm run dev --workspace @centinel/simulador-web",
     "build:simulador": "npm run build --workspace @centinel/simulador-web",
-    "test:simulador": "npm run test --workspace @centinel/simulador-web"
+    "test:simulador": "npm run test --workspace @centinel/simulador-web",
+    "e2e:simulador": "node apps/simulador-web/recorrido.mjs"
   }
 }

@@ -70,8 +70,6 @@ def fuente_por_defecto(dsn: str | None = None, kit_dir: str | None = None) -> Fu
     return FuenteDuckDB(kit_dir or os.environ.get("KIT_DIR", Path(__file__).resolve().parents[2] / "data" / "Kit_Equipos"))
 
 
-# Vistas equivalentes en DuckDB. En Postgres v_ventas es la del kit (03_capa_semantica.sql) y las
-# demás las crea infra/db/02_vistas_precios.sql con las mismas columnas.
 _VISTAS_DUCKDB = """
 CREATE VIEW v_ventas AS
 SELECT p.pedido_id, p.fecha, p.cliente_id, c.segmento, p.vendedor_id, p.ciudad, c.region, d.linea_n, d.sku,

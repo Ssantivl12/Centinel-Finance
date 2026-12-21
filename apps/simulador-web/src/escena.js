@@ -37,7 +37,6 @@ export function montarEscena(contenedor, encuadre, controles, leerEstado, alPrim
   if (!contexto) throw new Error("WebGL 2 no está disponible");
   const info = contexto.getExtension("WEBGL_debug_renderer_info");
   const porSoftware = Boolean(info && /swiftshader|llvmpipe|lavapipe|software rasterizer/i.test(contexto.getParameter(info.UNMASKED_RENDERER_WEBGL)));
-  // El suavizado por muestras múltiples se reserva para la GPU. En CPU prima la continuidad de la reproducción.
   if (!porSoftware) contexto.getExtension("WEBGL_lose_context")?.loseContext();
   const renderer = porSoftware
     ? new T.WebGLRenderer({ canvas, context: contexto, powerPreference })
@@ -56,7 +55,6 @@ export function montarEscena(contenedor, encuadre, controles, leerEstado, alPrim
   const camara = new T.OrthographicCamera(-24, 24, 17, -17, 0.1, 180);
   camara.position.copy(POSICION);
   const control = new OrbitControls(camara, renderer.domElement);
-  // Los gestos verticales desplazan la página hacia la actividad de la corrida.
   renderer.domElement.style.touchAction = "pan-y";
   control.target.copy(OBJETIVO);
   control.enableDamping = true;
@@ -340,7 +338,6 @@ export function montarEscena(contenedor, encuadre, controles, leerEstado, alPrim
     cielo.intensity = .91 + dia * 1.19;
     sol.intensity = dia * 2.02;
     sol.color.copy(SOL_CENITAL).lerp(SOL_BAJO, calidez * .8);
-    // Solo la arquitectura proyecta el mapa solar. Los actores llevan su propia sombra de contacto.
     if (horaVisual !== ultimaSombra && (dia > .04 || ultimaSombra === -1)) {
       ultimaSombra = horaVisual;
       sol.position.set(-16 + (horaVisual - 6) * 2.35, 16 + luzSolar.dia * (14 - luzSolar.calidez * 7), 11 - luzSolar.calidez * 6);

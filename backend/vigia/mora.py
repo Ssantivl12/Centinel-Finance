@@ -13,7 +13,7 @@ from functools import partial
 import psycopg
 
 from agentes.acciones import filas
-from agentes.consultas import EXPOSICION_CLIENTE, ejecutar
+from agentes.consultas import EXPOSICION_CLIENTE, PAGOS_AL_CORTE, ejecutar
 from contratos.alerta import (
     Alerta, Bandeja, CambioEstado, Confianza, Detector, Entidad, EstadoAlerta, Impacto, Metrica, NivelConfianza,
     PoliticaRef, Severidad, TipoAlerta, TipoEntidad, TipoImpacto,
@@ -21,30 +21,27 @@ from contratos.alerta import (
 from contratos.consulta import ConsultaRegistrada
 from vigia.deteccion import Deteccion
 
-DETECTOR = Detector(detector_id="mora_tendencia", detector_version="1.0")
+DETECTOR = Detector(detector_id="mora_tendencia", detector_version="1.1")
 
 
 @dataclass(frozen=True)
 class UmbralesMora:
-    factor_aumento: float = 1.5  # FIN-POL-004 sección 5: más de 50% frente a su histórico
+    factor_aumento: float = 1.5
     base_desde_dias: int = 365
     base_hasta_dias: int = 120
     ventana_reciente_dias: int = 30
     min_facturas_base: int = 5
     min_facturas_recientes: int = 4
-    # Severidad crítica: factura más atrasada en el último tramo o concentración de cartera (FIN-POL-004 sección 5).
     critica_max_dias_vencido: int = 60
     critica_pct_vencido_total: float = 10
 
 
 UMBRALES = UmbralesMora()
 
-DETECCION_MORA = """
-WITH pagos AS (
-  SELECT factura_id, max(fecha_pago) AS fecha_pago FROM centinela.v_pagos WHERE fecha_pago <= %(corte)s GROUP BY 1),
+DETECCION_MORA = PAGOS_AL_CORTE + """,
 f AS (
-  SELECT f.cliente_id, f.fecha_factura, p.fecha_pago IS NULL AS abierta,
-         coalesce(p.fecha_pago, %(corte)s::date) - f.fecha_factura AS dias
+  SELECT f.cliente_id, f.fecha_factura, coalesce(p.pagado, 0) < f.valor_total AS abierta,
+         (CASE WHEN p.pagado >= f.valor_total THEN p.fecha_pago ELSE %(corte)s::date END) - f.fecha_factura AS dias
   FROM centinela.v_facturas f LEFT JOIN pagos p USING (factura_id)
   WHERE f.fecha_factura <= %(corte)s AND (%(cliente_id)s::text IS NULL OR f.cliente_id = %(cliente_id)s)),
 base AS (
@@ -65,7 +62,7 @@ SELECT b.cliente_id,
        round(r.mediana::numeric, 1) AS mediana_dias_pago_reciente,
        r.facturas AS facturas_recientes,
        r.abiertas AS facturas_recientes_abiertas,
-       round((100 * (r.mediana / b.mediana - 1))::numeric, 1) AS aumento_pct,
+       round((100 * (r.mediana / nullif(b.mediana, 0) - 1))::numeric, 1) AS aumento_pct,
        (b.facturas >= %(min_facturas_base)s AND r.facturas >= %(min_facturas_recientes)s
         AND r.mediana > %(factor_aumento)s * b.mediana) AS supera_umbral
 FROM base b JOIN reciente r USING (cliente_id)
@@ -99,7 +96,7 @@ def alerta_mora(alert_id: str, corte: date, deteccion: ConsultaRegistrada, expos
     """Arma la alerta con plantilla: cada cifra sale de una de las dos consultas citadas."""
     d, e = filas(deteccion)[0], filas(exposicion)[0]
     critica = (e["max_dias_vencido"] > umbrales.critica_max_dias_vencido
-               or e["pct_vencido_total"] > umbrales.critica_pct_vencido_total)
+               or (e["pct_vencido_total"] or 0) > umbrales.critica_pct_vencido_total)
     alta_confianza = d["facturas_recientes"] >= 2 * umbrales.min_facturas_recientes
     ahora = datetime.now(timezone.utc)
     return Alerta(
@@ -123,7 +120,7 @@ def alerta_mora(alert_id: str, corte: date, deteccion: ConsultaRegistrada, expos
             Metrica(nombre="mediana_dias_pago", valor=d["mediana_dias_pago_reciente"],
                     linea_base=d["mediana_dias_pago_historica"], unidad="días",
                     umbral="aumento > 50% vs. histórico", query_id=deteccion.query_id),
-            Metrica(nombre="pct_vencido_total", valor=e["pct_vencido_total"], unidad="%",
+            Metrica(nombre="pct_vencido_total", valor=e["pct_vencido_total"] or 0, unidad="%",
                     umbral="> 10% del vencido total", query_id=exposicion.query_id),
             Metrica(nombre="saldo_abierto", valor=e["saldo_abierto_cop"], linea_base=e["cupo_cop"], unidad="COP",
                     umbral="saldo > cupo", query_id=exposicion.query_id),
@@ -148,7 +145,7 @@ def detectar_mora(conexion: psycopg.Connection, corte: date, umbrales: UmbralesM
         deteccion = consulta_deteccion(conexion, cliente_id, corte, umbrales)
         exposicion = ejecutar(conexion, "exposicion_cliente", EXPOSICION_CLIENTE, {"cliente_id": cliente_id, "corte": corte})
         if not exposicion.filas:
-            continue  # paga tarde pero no debe nada hoy: sin dinero en riesgo no hay alerta (precisión sobre volumen)
+            continue
         detecciones.append(Deteccion(
             tipo=TipoAlerta.mora_creciente, clave_causa=f"cliente:{cliente_id}", consultas=[deteccion, exposicion],
             armar=partial(alerta_mora, corte=corte, deteccion=deteccion, exposicion=exposicion, umbrales=umbrales)))

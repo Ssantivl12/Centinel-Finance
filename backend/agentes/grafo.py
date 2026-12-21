@@ -13,9 +13,10 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from agentes import ejecutor, roles
+from agentes.vigencia import validar_contexto, usa_sql, huella_cartera
 from agentes.errores import FalloAgente
 from agentes.escenarios import ESCENARIOS, Escenario
-from agentes.modelos import MODELO_RAPIDO, MODELO_RAZONAR, ClienteClaude, Respuesta
+from agentes.modelos import MODELO_RAPIDO, MODELO_RAZONAR, ClienteModelo, Respuesta
 from agentes.politicas import Extracto, tiene_instrucciones, vigentes
 from agentes.recuperacion_politicas import recuperar
 from agentes.jev import ClienteJev, Evaluador, evaluar_propuesta
@@ -34,13 +35,12 @@ from plataforma.almacen import Almacen
 
 MAX_INTENTOS = 2
 UMBRAL_DECISOR = 0.7
-VALOR_NIVEL = {"alta": 0.85, "media": 0.6, "baja": 0.35}  # traducción fija de la confianza que declara el modelo
+VALOR_NIVEL = {"alta": 0.85, "media": 0.6, "baja": 0.35}
 BAJAR = {"alta": "media", "media": "baja", "baja": "baja"}
 PROBABILIDADES = ("probabilidad_accion", "probabilidad_cumple", "probabilidad_evidencia")
 
 
 class EstadoGrafo(TypedDict, total=False):
-    # Solo tipos JSON: los modelos Pydantic se validan al entrar y al salir.
     alert_id: str
     hilo: str
     consultas: dict[str, dict[str, Any]]
@@ -64,7 +64,7 @@ class EstadoGrafo(TypedDict, total=False):
 
 @dataclass
 class Dependencias:
-    claude: ClienteClaude
+    cliente_ia: ClienteModelo
     almacen: Almacen
     evidencia: Callable[[Alerta, Escenario], list[ConsultaRegistrada]]
     jev: Evaluador | None = None
@@ -84,7 +84,6 @@ def _paso(dep: Dependencias, nombre: str, funcion: Callable[[EstadoGrafo], dict[
         inicio = time.perf_counter()
         try:
             if nombre in ('evidencia','analista','estratega','decisor'):
-                # Ninguna llamada remota conserva el candado ni una transacción SQL.
                 with dep.almacen.transaccion():
                     if dep.almacen.hilos.get(estado['alert_id']) != estado['hilo']:
                         raise FalloAgente('analisis_obsoleto','El análisis fue reemplazado')
@@ -140,7 +139,7 @@ def crear_grafo(dep: Dependencias):
         if alerta_de(estado).tipo == 'cliente_en_fuga' and investigar:
             auditor=SimpleNamespace(alertas=dict(dep.almacen.alertas),
                 registrar=lambda tipo, aid, datos:eventos.append((tipo,datos)))
-            adicionales, uso = investigar(alerta_de(estado), consultas, dep.claude, auditor)
+            adicionales, uso = investigar(alerta_de(estado), consultas, dep.cliente_ia, auditor)
             consultas.extend(adicionales)
         return {"consultas": {c.query_id: c.model_dump(mode="json") for c in consultas}, "uso": uso,
                 '_eventos':eventos, '_consultas':consultas,
@@ -155,7 +154,7 @@ def crear_grafo(dep: Dependencias):
             mensajes = roles.con_reintento(mensajes, estado.get("analisis"), estado["fallas_analisis"])
         base = {"mensajes_analista": mensajes, "intentos_analista": estado.get("intentos_analista", 0) + 1}
         try:
-            respuesta = dep.claude.estructurado(modelo=MODELO_RAZONAR, sistema=roles.SISTEMA_ANALISTA,
+            respuesta = dep.cliente_ia.estructurado(modelo=MODELO_RAZONAR, sistema=roles.SISTEMA_ANALISTA,
                                                 mensajes=mensajes, esquema=roles.esquema_analisis(alerta.tipo))
         except FalloAgente as fallo:
             if fallo.codigo != "respuesta_invalida":
@@ -165,7 +164,7 @@ def crear_grafo(dep: Dependencias):
 
     def verificar_analisis_nodo(estado: EstadoGrafo) -> dict[str, Any]:
         if estado.get("analisis") is None:
-            return {}  # las fallas ya las dejó el Analista
+            return {}
         total, fallas = verificar_analisis(estado["analisis"], consultas_de(estado),
                                            [e.texto for e in escenario_de(estado).politicas], estricto=True)
         return {"fallas_analisis": fallas, "cifras_analisis": total}
@@ -189,7 +188,7 @@ def crear_grafo(dep: Dependencias):
         base = {"alternativas": [a.model_dump(mode="json") for a in alternativas], "mensajes_estratega": mensajes,
                 "intentos_estratega": estado.get("intentos_estratega", 0) + 1}
         try:
-            respuesta = dep.claude.estructurado(
+            respuesta = dep.cliente_ia.estructurado(
                 modelo=MODELO_RAZONAR, sistema=roles.SISTEMA_ESTRATEGA, mensajes=mensajes,
                 esquema=roles.esquema_redaccion([a.accion_id for a in alternativas],
                                                [a.accion_id for a in alternativas if a.pasos]))
@@ -217,7 +216,6 @@ def crear_grafo(dep: Dependencias):
             consultas_de(estado), [e.texto for e in escenario_de(estado).politicas],
             extra=[*(a["impacto_esperado"]["monto_cop"] for a in estado["alternativas"]
                      if a["impacto_esperado"]["monto_cop"] is not None),
-                   # Los conteos del historial de decisiones también los vio el Estratega.
                    *(n for h in memoria(dep.almacen, alerta_de(estado))[1]
                      for n in (h.recomendada, h.aprobada, h.editada, h.rechazada, h.resuelta, h.sin_resolver))])
         total, fallas = verificar_textos([redaccion["resumen"], *redaccion["riesgos"]], permitidos)
@@ -253,12 +251,13 @@ def crear_grafo(dep: Dependencias):
         prompt = roles.prompt_decisor(alerta, escenario, estado["analisis"], alternativas, estado["redaccion"],
                                       contexto, preguntas)
         try:
-            respuesta = dep.claude.estructurado(
+            respuesta = dep.cliente_ia.estructurado(
                 modelo=MODELO_RAPIDO, sistema=roles.SISTEMA_DECISOR, mensajes=[{"role": "user", "content": prompt}],
                 esquema=roles.esquema_decisor([a.accion_id for a in alternativas], bool(preguntas)), max_tokens=2000)
         except FalloAgente as fallo:
             return {"decisor": None, '_eventos':[*eventos,('decisor_no_disponible',{'codigo':fallo.codigo,'mensaje':fallo.mensaje})]}
         datos = respuesta.datos.model_dump()
+        datos['modelo'] = respuesta.modelo
         datos['motivo_fallback'] = motivo_fallback
         evaluadas = [datos.get('probabilidad_peligro', 0), *(x for o in datos.get('opciones', [])
                                                             for x in (o['probabilidad_exito'], o['probabilidad_riesgo']))]
@@ -273,10 +272,12 @@ def crear_grafo(dep: Dependencias):
         alerta, escenario = alerta_de(estado), escenario_de(estado)
         if alerta.estado != EstadoAlerta.en_analisis or alerta.estado_episodio not in ('activo', 'en_observacion'):
             raise FalloAgente('contexto_obsoleto', 'El episodio cambió durante la investigación')
-        if alerta.data_version and alerta.fecha_simulada != dep.almacen.fecha_simulada:
+        if alerta.fecha_simulada != dep.almacen.fecha_simulada:
             raise FalloAgente('contexto_obsoleto', 'La fecha de corte cambió durante la investigación; vuelva a analizar')
         fuente = getattr(dep.evidencia, 'fuente', None)
-        if alerta.data_version and fuente and fuente(alerta.fecha_simulada).version != alerta.data_version:
+        if usa_sql(alerta, dep.evidencia):
+            alerta.data_version = huella_cartera(consultas_de(estado).values())
+        elif alerta.data_version and fuente and fuente(alerta.fecha_simulada).version != alerta.data_version:
             raise FalloAgente('contexto_obsoleto', 'Los datos cambiaron durante la investigación; vuelva a analizar')
         analisis, redaccion, crudo = estado["analisis"], estado["redaccion"], estado.get("decisor")
         precedentes, historial = memoria(dep.almacen, alerta)
@@ -297,7 +298,6 @@ def crear_grafo(dep: Dependencias):
         discrepancia = respuesta_decisor is not None and (
             respuesta_decisor.accion_id != recomendada or respuesta_decisor.probabilidad < UMBRAL_DECISOR
             or not respuesta_decisor.cumple_politica.valor or not respuesta_decisor.evidencia_suficiente.valor
-            # El evaluador no confirma el peligro que señaló la regla: el gerente lo ve como discrepancia.
             or (evaluacion is not None and evaluacion.probabilidad_peligro is not None and evaluacion.probabilidad_peligro < .5))
         nivel = analisis["causa"]["confianza"]
         nivel_global = BAJAR[nivel] if respuesta_decisor is None or discrepancia else nivel
@@ -335,12 +335,15 @@ def crear_grafo(dep: Dependencias):
             trazas=Trazas(trace_id=f"local-{estado['hilo']}", modelos=sorted({u["modelo"] for u in uso}),
                           prompt_version=roles.PROMPT_VERSION,
                           tokens=sum(u["tokens_entrada"] + u["tokens_salida"] for u in uso),
-                          costo_usd=round(sum(u["costo_usd"] for u in uso), 6)),
+                          costo_usd=None if any(u["costo_usd"] is None for u in uso) else
+                          round(sum(u["costo_usd"] for u in uso), 6)),
             creado_en=datetime.now(timezone.utc),
         )
         dep.almacen.paquetes[alerta.alert_id] = paquete
         dep.almacen.cambiar_estado(alerta.alert_id, EstadoAlerta.propuesta, "orquestador")
         dep.almacen.registrar("paquete_generado", alerta.alert_id, {
+            "version_paquete": paquete.version_paquete, "data_version": paquete.data_version,
+            "fecha_corte": str(paquete.fecha_corte), "query_ids": list(estado["consultas"]),
             "modelos": paquete.trazas.modelos, "tokens": paquete.trazas.tokens, "costo_usd": paquete.trazas.costo_usd,
             "cifras_verificadas": cifras, "discrepancia": discrepancia})
         return {}
@@ -371,17 +374,10 @@ def crear_grafo(dep: Dependencias):
             if parametros != alternativa.parametros:
                 raise ejecutor.AccionNoPermitida('Los parámetros deben coincidir con la versión aprobada')
             ejecutor.validar(alternativa, parametros)
-            if alerta.data_version:
-                paquete=dep.almacen.paquetes[alerta.alert_id]
-                if decision.decision != TipoDecision.aprobar or decision.version_paquete != paquete.version_paquete:
-                    raise ejecutor.AccionNoPermitida('Se necesita aprobación de la versión vigente')
-                if decision.rol not in alternativa.roles_permitidos:
-                    raise ejecutor.AccionNoPermitida('Rol no permitido')
-                if alerta.estado_episodio not in ('activo','en_observacion') or paquete.fecha_corte != dep.almacen.fecha_simulada:
-                    raise ejecutor.AccionNoPermitida('Contexto obsoleto; vuelva a analizar')
-                fuente=getattr(dep.evidencia,'fuente',None)
-                if fuente and fuente(dep.almacen.fecha_simulada).version != paquete.data_version:
-                    raise ejecutor.AccionNoPermitida('Datos modificados desde la aprobación')
+            if decision.rol not in alternativa.roles_permitidos:
+                raise ejecutor.AccionNoPermitida("Rol no permitido")
+            validar_contexto(alerta, dep.almacen.paquetes[alerta.alert_id], decision,
+                             dep.almacen.fecha_simulada, dep.evidencia)
         except ejecutor.AccionNoPermitida as error:
             dep.almacen.cambiar_estado(alerta.alert_id, EstadoAlerta.propuesta, "guardrails")
             dep.almacen.registrar("accion_bloqueada", alerta.alert_id, {"accion_id": decision.accion_id, "motivo": str(error)})
@@ -403,7 +399,7 @@ def crear_grafo(dep: Dependencias):
                             ("decisor", decisor), ("empaquetar", empaquetar), ("insuficiente", insuficiente),
                             ("ejecutar", ejecutar)]:
         grafo.add_node(nombre, _paso(dep, nombre, funcion))
-    grafo.add_node("aprobacion", aprobacion)  # sin _paso: interrupt() se propaga como excepción de control
+    grafo.add_node("aprobacion", aprobacion)
     grafo.add_edge(START, "evidencia")
     grafo.add_edge("evidencia", "analista")
     grafo.add_edge("analista", "verificar_analisis")
@@ -415,5 +411,4 @@ def crear_grafo(dep: Dependencias):
     grafo.add_edge("aprobacion", "ejecutar")
     grafo.add_conditional_edges("ejecutar", ruta_ejecucion, ["aprobacion", END])
     grafo.add_edge("insuficiente", END)
-    # ponytail: checkpointer en memoria, se pierde al reiniciar junto con el almacén; Plataforma lo pasa a Postgres.
     return grafo.compile(checkpointer=dep.checkpointer or InMemorySaver())

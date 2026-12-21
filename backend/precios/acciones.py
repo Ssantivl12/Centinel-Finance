@@ -20,7 +20,7 @@ class Accion:
     tipos: tuple[TipoAlerta, ...]
     permitida_por: str
     responsable: str
-    herramienta: str          # herramienta del Ejecutor (sandbox)
+    herramienta: str
     idempotente: bool = True
 
 
@@ -65,9 +65,6 @@ def _pct(x: float) -> str:
     return f"{round(x, 2):g}".replace(".", ",") + "%"
 
 
-# ----------------------------------------------------------------------------------------
-# Precio (alza de costo o margen en riesgo)
-# ----------------------------------------------------------------------------------------
 def skus_de_la_alerta(reg: Registro, alerta: Alerta) -> list[str]:
     corte = alerta.fecha_simulada
     if alerta.entidad.tipo_entidad == TipoEntidad.proveedor:
@@ -106,7 +103,7 @@ def simulacion_precios(reg: Registro, alerta: Alerta, restricciones: dict | None
 
 def alternativas_precio(sim: dict) -> list[Alternativa]:
     sims, qid = sim["skus"], sim["query_id"]
-    qids = [qid]  # la simulación lista sus consultas de entrada en sus parámetros
+    qids = [qid]
     if not sims:
         return []
     el = sims[0]["elasticidad"]
@@ -179,9 +176,6 @@ def alternativas_precio(sim: dict) -> list[Alternativa]:
     return out[:3]
 
 
-# ----------------------------------------------------------------------------------------
-# Descuentos, precio fuera de lista y venta bajo costo
-# ----------------------------------------------------------------------------------------
 def alternativas_descuento(reg: Registro, alerta: Alerta) -> list[Alternativa]:
     vid, corte = alerta.entidad.entidad_id, alerta.fecha_simulada
     q = reg.ejecutar("descuentos_fuera_politica_semana", corte, vendedor_id=vid)
@@ -241,9 +235,6 @@ def construir(reg: Registro, alerta: Alerta, restricciones: dict | None = None) 
     return alternativas_bajo_costo(reg, alerta), None
 
 
-# ----------------------------------------------------------------------------------------
-# Guardrails para "editar" (plan, sección 7 paso 8)
-# ----------------------------------------------------------------------------------------
 def validar_parametros(accion_id: str, parametros: dict, alternativa: Alternativa, topes: dict[str, float]) -> list[str]:
     """Errores que impiden aprobar los parámetros editados (vacío = se puede ejecutar en borrador)."""
     errores = []

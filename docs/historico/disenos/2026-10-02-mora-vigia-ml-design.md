@@ -2,7 +2,7 @@
 
 Fecha de diseño: 2026-10-02 · Estado: implementado y ampliado · Revisión documental: 2026-10-03, `main` (`908ef09`).
 
-> Antecedente de diseño, con resultados de su implementación inicial. Los antiguos planes de implementación/orquestación se retiraron; las referencias actuales son [arquitectura](../../arquitectura-actual.md), [mora/cartera](../../escenarios/mora/README.md), [consultas](../../escenarios/mora/consultas-y-politica.md) y [estado](../../estado-y-pendientes.md). Las cifras de calibración que siguen no son mediciones nuevas.
+> Antecedente de diseño, con resultados de su implementación inicial. Los antiguos planes de implementación/orquestación se retiraron; las referencias actuales son [arquitectura](../../arquitectura/README.md), [mora/cartera](../../modulos/cartera/README.md), [consultas](../../modulos/cartera/consultas-y-politica.md) y [estado](../../estado-y-pendientes.md). Las cifras de calibración que siguen no son mediciones nuevas.
 
 Cambios posteriores relevantes: persistencia PostgreSQL y cola opcionales; pantalla Cartera; cuatro tipos financieros registrados; `DetalleAlerta.verificaciones` para resultados y `/seguimientos` para contactos; monitor también para churn; replay SQL con kit y semillas 7/17/29/123. El Vigía financiero corre solo al avanzar y en el día final; `/simulacion/evaluar` ejecuta los otros detectores. Persisten límites de vigencia documental, pagos parciales, `data_version` en cartera y mapeo de los tipos nuevos a pgvector, descritos en las guías actuales.
 

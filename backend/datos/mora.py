@@ -35,9 +35,18 @@ def cartera_total(s):
             if dias > 0:
                 r['saldo_vencido_cop'] += saldo
                 r['max_dias_vencido'] = max(r['max_dias_vencido'], dias)
-        # Misma semántica que v_dias_pago_mensual: una observación por pago.
-        for p in por_factura[f['factura_id']]:
-            r['meses'][ff.strftime('%Y-%m')].append((fecha(p['fecha_pago'])-ff).days)
+        pagos = por_factura[f['factura_id']]
+        if not saldo and pagos:
+            diario = defaultdict(Decimal)
+            for pago in pagos:
+                diario[fecha(pago['fecha_pago'])] += decimal(pago['valor'])
+            acumulado, liquidacion = Decimal(0), None
+            for dia, importe in sorted(diario.items()):
+                if acumulado < decimal(f['valor_total']) <= acumulado + importe:
+                    liquidacion = dia
+                acumulado += importe
+            if liquidacion:
+                r['meses'][ff.strftime('%Y-%m')].append((liquidacion-ff).days)
     total = sum(r['saldo_vencido_cop'] for r in filas.values())
     for r in filas.values():
         r['pct_vencido_total'] = round(100*float(r['saldo_vencido_cop']/total), 1) if total else 0
@@ -47,7 +56,6 @@ def cartera_total(s):
 
 def metricas(s, cid):
     r = cartera_total(s)[cid]
-    # Último mes de factura cerrado con pagos observados frente a todos los anteriores.
     meses = sorted(m for m in r['meses'] if m < s.corte.strftime('%Y-%m'))
     reciente = meses[-1] if meses else None
     base = [d for m in meses[:-1] for d in r['meses'][m]]
@@ -63,8 +71,8 @@ def metricas(s, cid):
         'alerta_vencimiento': r['max_dias_vencido'] > 15,
         'alerta_cupo': r['saldo_abierto_cop'] > r['cupo_cop'],
         'alerta_deterioro': aumento is not None and aumento > 50,
-        'formula': 'Media por pago, agrupada por mes de factura; último mes cerrado observado / media de pagos de meses anteriores - 1.',
-        'limitacion': 'Pagos observados al corte: los impagos no entran al promedio. Pagos parciales cuentan como observaciones; cupo es foto final.'}
+        'formula': 'Media por factura liquidada, agrupada por mes de factura; último mes cerrado observado / media de pagos de meses anteriores - 1.',
+        'limitacion': 'Pagos observados al corte: los impagos no entran al promedio. Los abonos reducen el saldo sin cerrar la factura. cupo es foto final.'}
 
 
 def consultas(s, alerta):

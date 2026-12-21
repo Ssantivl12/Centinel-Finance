@@ -27,7 +27,7 @@ def conexion():
             pytest.skip('La base ya contiene fragmentos: se preservan sin modificarlos')
         migracion = Path(__file__).resolve().parents[2] / 'infra/db/08_politicas_vector.sql'
         c.execute(migracion.read_text(encoding='utf-8'))
-        c.execute(migracion.read_text(encoding='utf-8'))  # Reejecutable.
+        c.execute(migracion.read_text(encoding='utf-8'))
         try:
             yield c
         finally:
@@ -38,7 +38,6 @@ def conexion():
 
 def test_sql_indexacion_coseno_modulos_vigencia_y_versiones(conexion):
     fragmentos = cargar_catalogo()
-    # v4 de FIN retira todos los fragmentos previos salvo este objetivo, desde agosto.
     nueva = next(f for f in fragmentos if f.codigo == 'FIN-POL-004').model_copy(
         update={'version': 4, 'vigente_desde': date(2026, 8, 1)})
     todos = (*fragmentos, nueva)
@@ -67,7 +66,6 @@ def test_sql_reindexacion_atomica_y_fuente_obsoleta(conexion):
     indexar(conexion, artefacto)
     nuevo = (*original[:-1], original[-1].model_copy(update={'contenido': 'Regla actualizada'}))
     actualizado, _ = preparar(nuevo, GeneradorFalso(), artefacto)
-    # Una transacción abortada conserva tanto vectores como metadatos anteriores.
     with pytest.raises(RuntimeError):
         with conexion.transaction():
             indexar(conexion, actualizado)

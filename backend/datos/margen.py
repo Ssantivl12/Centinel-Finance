@@ -20,17 +20,16 @@ from datos.descuentos import _lineas
 from datos.descuentos import reglas as reglas_descuentos
 
 VERSION = 'control-margen-1'
-# metricas.yaml (margen_pct): caída > 3 puntos frente al promedio de las 8 semanas previas.
 CAIDA_PP = 3.0
 VENTANA_DIAS = 7
 VENTANAS_BASE = 8
 VENTANAS_SERIE = 13
-DIAS_RITMO = 28          # unidades y precio neto recientes para estimar el margen mensual
-DIAS_PATRON = 56         # historia de un precio fuera de lista que se muestra en la evidencia
-ELASTICIDADES = (1.0, 2.0)  # banda de sensibilidad declarada; el kit no permite estimarla
-TOLERANCIA_PRECIO = 0.5  # valor_neto y listas vienen redondeados a pesos
+DIAS_RITMO = 28
+DIAS_PATRON = 56
+ELASTICIDADES = (1.0, 2.0)
+TOLERANCIA_PRECIO = 0.5
 COMPONENTES = ('mezcla', 'costo', 'lista', 'fuera_lista', 'descuento', 'descuento_fuera_politica')
-DESCUENTOS = 'descuentos:fuera_politica'  # causa que vigila el control semanal de descuentos (COM-POL-002)
+DESCUENTOS = 'descuentos:fuera_politica'
 
 
 @dataclass(frozen=True)
@@ -71,7 +70,6 @@ def _minimo(r: Reglas, linea: str) -> float:
     return r.minimos[linea]
 
 
-# ---------------------------------------------------------------- episodios (una causa, una alerta)
 
 def episodio_alza(proveedor: str, fecha: date) -> str:
     return f'margen:costo:{proveedor}:{fecha}'
@@ -100,7 +98,6 @@ def partes(episodio: str) -> tuple[str, str, str]:
     return clase, entidad, valor
 
 
-# ---------------------------------------------------------------- tablas al corte
 
 def _t(snapshot) -> pd.DataFrame:
     """Líneas no canceladas con lista vigente, precio fuera de lista, margen y proveedor del SKU."""
@@ -109,8 +106,6 @@ def _t(snapshot) -> pd.DataFrame:
         t['proveedor_id'] = t.sku.map(_productos(snapshot).proveedor_id)
         t['costo_total'] = t.cantidad*t.costo_unitario
         t['bajo_lista'] = t.precio_unitario < t.lista_vigente-TOLERANCIA_PRECIO
-        # Valor que se habría facturado con el descuento registrado limitado al tope de COM-POL-002 (o al
-        # tope especial si la línea tiene aprobación): separa en el puente el descuento fuera de política.
         r = reglas_descuentos(snapshot.corte)
         if r is None or t.empty:
             t['valor_tope'] = t.valor_neto
@@ -148,7 +143,6 @@ def _costos(snapshot) -> pd.DataFrame:
     if 'margen:costos' not in snapshot.cache:
         c = _vigencias(snapshot.costos, 'costo_unitario')
         c['costo_anterior'] = c.groupby('sku').costo_unitario.shift()
-        # Redondeo a 6 decimales: 63/60 es exactamente 5% y no supera el umbral por error de coma flotante.
         c['alza_pct'] = (100*(c.costo_unitario/c.costo_anterior-1)).round(6)
         snapshot.cache['margen:costos'] = c
     return snapshot.cache['margen:costos']
@@ -216,7 +210,6 @@ def _ritmo(snapshot, sku: str, corte: date) -> dict:
             'descuento_28d_pct': round(100*(1-ventas/bruto), 2) if bruto else None}
 
 
-# ---------------------------------------------------------------- causa 1: alza de costo (salto entre vigencias)
 
 def alzas(snapshot) -> list[dict]:
     """Alzas de costo mayores al umbral de PRECIO-001, agrupadas por proveedor y fecha, con su plazo hábil."""
@@ -231,7 +224,7 @@ def alzas(snapshot) -> list[dict]:
         dia = fecha.date()
         r = _reglas(snapshot, dia)
         if r is None:
-            continue  # la política no estaba vigente cuando subió el costo
+            continue
         g = g[g.alza_pct > r.umbral_alza_pct]
         if g.empty:
             continue
@@ -283,7 +276,6 @@ def _fila_alza(snapshot, x, dia: date, limite: date, r: Reglas) -> dict:
         'estado_revision': 'revisada' if revisada else 'vencida' if corte > limite else 'en_plazo'}
 
 
-# ---------------------------------------------------------------- causa 2: deriva acumulada desde la última lista
 
 def deriva(snapshot) -> list[dict]:
     """SKU cuyo costo vigente supera en más del umbral al costo de la fecha de su última lista (lectura acumulada)."""
@@ -298,7 +290,6 @@ def deriva(snapshot) -> list[dict]:
         costos, listas = _costos(snapshot), _listas(snapshot)
         listas = listas[listas.fecha_vigencia <= hasta].groupby('sku').last()
         vigentes = costos[costos.fecha_vigencia <= hasta].groupby('sku').costo_unitario.last()
-        # Costo vigente el día de la última lista: la referencia con la que se fijó el precio.
         referencia = pd.merge_asof(listas.reset_index().sort_values('fecha_vigencia'),
                                    costos[['sku', 'fecha_vigencia', 'costo_unitario']].sort_values('fecha_vigencia'),
                                    on='fecha_vigencia', by='sku', direction='backward').set_index('sku').costo_unitario
@@ -320,7 +311,6 @@ def deriva(snapshot) -> list[dict]:
     return filas
 
 
-# ---------------------------------------------------------------- causa 3: precio fuera de lista
 
 def _patrones(t: pd.DataFrame) -> list[dict]:
     filas = []
@@ -355,7 +345,6 @@ def precios_fuera_lista(snapshot) -> list[dict]:
     return snapshot.cache['margen:precios']
 
 
-# ---------------------------------------------------------------- síntoma: KPI de margen por línea y puente
 
 def _diario(snapshot) -> pd.DataFrame:
     if 'margen:diario' not in snapshot.cache:
@@ -462,7 +451,6 @@ def puente(t: pd.DataFrame, base: tuple[date, date], periodo: tuple[date, date])
         log_p = np.log(p1/p0)
         partes_log = {'lista': np.log((b.lista/b.cantidad)/(a.lista/a.cantidad)),
                       'fuera_lista': np.log((b.unitario/b.lista)/(a.unitario/a.lista))}
-        # Descuento = factor neto/unitario con el descuento limitado al tope; el resto es el exceso sobre el tope.
         partes_log['descuento'] = np.log((b.valor_tope/b.unitario)/(a.valor_tope/a.unitario))
         partes_log['descuento_fuera_politica'] = log_p-partes_log['lista']-partes_log['fuera_lista']-partes_log['descuento']
         for nombre, parte in partes_log.items():
@@ -558,7 +546,6 @@ def control_margen(snapshot) -> dict | None:
             'precios_fuera_lista': precios_fuera_lista(snapshot)}
 
 
-# ---------------------------------------------------------------- opciones de precio (cálculo determinista)
 
 def opciones_precio(snapshot, filas_alza: list[dict]) -> list[dict]:
     """Por SKU: piso de margen mínimo, precio que restaura el margen previo y costo objetivo para negociar.
@@ -572,7 +559,7 @@ def opciones_precio(snapshot, filas_alza: list[dict]) -> list[dict]:
         lista, unidades = f['lista_vigente_cop'], f['unidades_30d']
         if not neto or not costo or not lista or minimo is None:
             continue
-        factor = neto/lista  # lista → precio neto con la mezcla de descuentos y precios reciente
+        factor = neto/lista
         piso_neto = costo/(1-minimo/100)
         previo = f['margen_neto_antes_pct']
         objetivo_previo = costo/(1-previo/100) if previo is not None and previo < 100 else piso_neto
@@ -598,7 +585,6 @@ def opciones_precio(snapshot, filas_alza: list[dict]) -> list[dict]:
     return opciones
 
 
-# ---------------------------------------------------------------- evidencia registrada
 
 def _parametros(snapshot, **extra) -> dict:
     return {**{k: str(v) for k, v in extra.items()}, 'data_version': snapshot.version, 'formula_version': VERSION}
@@ -720,7 +706,6 @@ def evidencia_episodio(snapshot, episodio: str) -> list:
     raise ValueError(f'Episodio de margen desconocido: {episodio}')
 
 
-# ---------------------------------------------------------------- consultas públicas para otros controles
 
 def costo_vigente(snapshot, sku: str, dia: date) -> float | None:
     return _vigente(_costos(snapshot), 'costo_unitario', sku, dia)[0]

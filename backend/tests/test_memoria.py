@@ -25,13 +25,13 @@ def _copia(alert_id, entidad=None, tipo=None):
 
 def _decision(alert_id, recomendada, **datos):
     almacen.decisiones.append({'alert_id': alert_id, 'fecha_simulada': '2026-09-01', 'accion_recomendada': recomendada,
-                               **DecisionHumana(**GERENCIA, **datos).model_dump(mode='json')})
+                               **DecisionHumana(version_paquete=1, **GERENCIA, **datos).model_dump(mode='json')})
 
 
 def _sembrar():
-    _copia("A-0901")                       # mismo cliente C0496
-    _copia("A-0902", entidad="C0777")      # otro cliente, mismo tipo
-    _copia("A-0903", tipo=TipoAlerta.cliente_en_fuga)  # otro tipo: no cuenta
+    _copia("A-0901")
+    _copia("A-0902", entidad="C0777")
+    _copia("A-0903", tipo=TipoAlerta.cliente_en_fuga)
     almacen.decisiones.append({'alert_id': 'A-0901', 'fecha_simulada': '2026-08-01', 'decision': 'editar',
                                'accion_id': 'pedidos_solo_contado', 'accion_recomendada': 'pedidos_solo_contado',
                                'parametros_anteriores': {'nota': '', 'plazo_dias': 2},

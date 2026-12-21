@@ -25,8 +25,6 @@ def copia_antigua():
         url = make_conninfo(ADMIN, dbname=nombre)
         try:
             with psycopg.connect(url, autocommit=True) as c:
-                # Estado de un volumen creado antes de los scripts 03 a 08: pgvector en el esquema del kit y sin
-                # las vistas ni esquemas nuevos.
                 c.execute('DROP SCHEMA IF EXISTS centinela_conocimiento CASCADE')
                 c.execute('DROP SCHEMA IF EXISTS centinela_app CASCADE')
                 for vista in ('v_eventos_pedidos', 'v_lineas_cliente', 'v_catalogo_cliente', 'v_stock_historico',
@@ -40,7 +38,7 @@ def copia_antigua():
 
 def test_migracion_pone_al_dia_un_volumen_antiguo_y_es_repetible(copia_antigua):
     migrar(copia_antigua)
-    migrar(copia_antigua)  # 03 después de 06 y 08 con la extensión ya movida no deben fallar
+    migrar(copia_antigua)
     with psycopg.connect(copia_antigua) as c:
         esquema = c.execute("SELECT extnamespace::regnamespace::text FROM pg_extension WHERE extname='vector'").fetchone()[0]
         vistas = {r[0] for r in c.execute("SELECT table_name FROM information_schema.views WHERE table_schema='centinela'")}

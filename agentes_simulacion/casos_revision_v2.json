@@ -1,0 +1,113 @@
+[
+  {
+    "id": "dos-facturas-un-solo-abono",
+    "eventos": [
+      ["factura_vencida","F1","calendario",{"cliente":"C1"}],
+      ["factura_vencida","F2","calendario",{"cliente":"C1"}],
+      ["pago_informado","F2","banco",{"cliente":"C1"}],
+      ["pago_verificado","F2","cartera",{"cliente":"C1"}],
+      ["tramo_mora_alcanzado","F1","calendario",{"cliente":"C1"}]
+    ],
+    "esperado": [
+      ["mora","vencimiento","F1","vencimiento",[1],[2,3,4,5]],
+      ["mora","vencimiento","F2","vencimiento",[2],[1,3,4,5]],
+      ["mora","pago","F2","pago",[2,4],[1,3,5]],
+      ["mora","tramo","F1","tramo",[1,5],[2,3,4]]
+    ]
+  },
+  {
+    "id": "bloqueo-y-pausa-antes-del-levantamiento",
+    "historial":{"C1":[4,3,2]},
+    "eventos": [
+      ["solicitud_recibida","P1","cliente",{"cliente":"C1"}],
+      ["bloqueo_despacho_aplicado","C1","cartera",{}],
+      ["corte_operativo","dia","calendario",{}],
+      ["bloqueo_despacho_levantado","C1","direccion_financiera",{}]
+    ],
+    "esperado": [
+      ["mora","bloqueo","C1","bloqueo",[2],[4]],
+      ["fuga","silencio","C1","indicio_financiero",[2,3],[4]],
+      ["mora","levantamiento","C1","levantamiento",[2,4],[3]]
+    ]
+  },
+  {
+    "id": "pausa-posterior-a-un-bloqueo-resuelto",
+    "historial":{"C2":[4,3,2]},
+    "eventos": [
+      ["solicitud_recibida","P2","cliente",{"cliente":"C2"}],
+      ["bloqueo_despacho_aplicado","C2","cartera",{}],
+      ["bloqueo_despacho_levantado","C2","direccion_financiera",{}],
+      ["corte_operativo","dia","calendario",{}]
+    ],
+    "esperado": [["fuga","silencio","C2","causa_abierta",[4],[2,3]]]
+  },
+  {
+    "id": "dos-clientes-misma-hora-distintos-pendientes",
+    "historial":{"C1":[4,3,2],"C2":[4,3,2]},
+    "eventos": [
+      ["solicitud_recibida","P1","cliente",{"cliente":"C1"}],
+      ["solicitud_recibida","P2","cliente",{"cliente":"C2"}],
+      ["confirmacion_pendiente","P1","comercial",{"motivo":"stock"}],
+      ["confirmacion_pendiente","P2","comercial",{"motivo":"condicion_financiera"}],
+      ["corte_operativo","dia","calendario",{}]
+    ],
+    "esperado": [
+      ["fuga","silencio","C1","indicio_stock",[3,5],[2,4]],
+      ["fuga","silencio","C2","indicio_financiero",[4,5],[1,3]],
+      ["stock","pendiente_stock","P1","pendiente_stock",[1,3],[2,4]],
+      ["mora","pendiente_financiero","P2","pendiente_financiero",[2,4],[1,3]]
+    ]
+  },
+  {
+    "id": "entregas-entrecruzadas",
+    "eventos": [
+      ["oc_emitida","O1","compras",{}],
+      ["oc_emitida","O2","compras",{}],
+      ["oc_vencida","O1","calendario",{}],
+      ["recepcion_registrada","O2","bodega",{"pendientes":5}],
+      ["recepcion_registrada","O1","bodega",{"pendientes":2}],
+      ["recepcion_registrada","O1","bodega",{"pendientes":0}]
+    ],
+    "esperado": [
+      ["stock","orden_vencida","O1","orden_vencida",[1,3],[2,4,5,6]],
+      ["stock","recepcion_parcial","O2","recepcion_parcial",[2,4],[1,3,5,6]],
+      ["stock","recepcion_parcial","O1","recepcion_parcial",[1,3,5],[2,4,6]],
+      ["stock","recepcion_completa","O1","recepcion_completa",[1,3,5,6],[2,4]]
+    ]
+  },
+  {
+    "id": "versiones-distintas-dos-ofertas",
+    "eventos": [
+      ["cotizacion_enviada","P1","canal_externo",{"version":2}],
+      ["cotizacion_enviada","P2","canal_externo",{"version":1}],
+      ["cotizacion_aceptada","P1","cliente",{"version":2}],
+      ["cotizacion_vencida","P2","calendario",{"version":1}],
+      ["venta_facturada","F1","facturacion",{"pedido_id":"P1","sku":"S1","cantidad":4,"neto_cop":399,"costo_unitario_cop":100}]
+    ],
+    "esperado": [
+      ["descuentos","enviada","P1","enviada",[1],[2,3,4,5]],
+      ["descuentos","enviada","P2","enviada",[2],[1,3,4,5]],
+      ["descuentos","aceptada","P1","aceptada",[1,3],[2,4,5]],
+      ["descuentos","vencida","P2","vencida",[2,4],[1,3,5]],
+      ["descuentos","facturada","P1","facturada",[1,3,5],[2,4]],
+      ["bajo-costo","perdida","F1","perdida",[5],[1,2,3,4]]
+    ]
+  },
+  {
+    "id": "costo-en-dos-productos-y-revision-posterior",
+    "eventos": [
+      ["costo_actualizado","S1","proveedor",{"costo_unitario_cop":100}],
+      ["costo_actualizado","S2","proveedor",{"costo_unitario_cop":150}],
+      ["venta_facturada","F1","facturacion",{"pedido_id":"P1","sku":"S1","cantidad":3,"neto_cop":300,"costo_unitario_cop":100}],
+      ["venta_facturada","F2","facturacion",{"pedido_id":"P2","sku":"S2","cantidad":4,"neto_cop":580,"costo_unitario_cop":150}],
+      ["lista_actualizada","S1","comercial",{}],
+      ["venta_facturada","F3","facturacion",{"pedido_id":"P3","sku":"S1","cantidad":3,"neto_cop":290,"costo_unitario_cop":100}]
+    ],
+    "esperado": [
+      ["margen","costo_en_venta","F1","costo_en_venta",[1,3],[2,4,5,6]],
+      ["margen","costo_en_venta","F2","costo_en_venta",[2,4],[1,3,5,6]],
+      ["bajo-costo","perdida","F2","perdida",[4],[1,2,3,5,6]],
+      ["bajo-costo","perdida","F3","perdida",[6],[1,2,3,4,5]]
+    ]
+  }
+]

@@ -77,7 +77,6 @@ class Snapshot:
         fechas = sorted(fecha(r['fecha']) for r in pedidos)
         dias = sorted(set(fechas))
         intervalos = [(b-a).days for a,b in zip(dias,dias[1:])]
-        # Regla oficial: intervalos entre pedidos, incluidos pedidos del mismo día.
         media = (fechas[-1]-fechas[0]).days/(len(fechas)-1) if len(fechas)>1 else None
         media_dias = statistics.mean(intervalos) if intervalos else None
         cv = statistics.stdev(intervalos)/media_dias if len(intervalos)>1 and media_dias else None
@@ -166,7 +165,6 @@ class Snapshot:
                       'historial_compras':lambda:[{'fecha':fecha(p['fecha']),'pedido_id':p['pedido_id']}
                           for p in sorted(self.por_cliente[cid],key=lambda x:fecha(x['fecha']))]}
             if nombre=='cohortes_churn':
-                # Evidencia compartida: una huella por corte, sin multiplicar exposición monetaria.
                 shared=(nombre,'*')
                 if shared not in self.cache:
                     self.cache[shared]=evidencia(nombre,self.corte,cohortes(self),{'data_version':self.version})
@@ -181,7 +179,6 @@ def cargar_csv(raiz: Path,corte:date):
     def leer(nombre):
         with (raiz/f'{nombre}.csv').open(encoding='utf-8-sig',newline='') as f:
             yield from csv.DictReader(f)
-    # Solo columnas necesarias; no se envían nombres ni datos personales a los modelos.
     pedidos=[{k:r[k] for k in ('pedido_id','fecha','cliente_id','vendedor_id','ciudad','estado','canal')}
              for r in leer('pedidos') if fecha(r['fecha'])<=corte]
     por_id={r['pedido_id']:r for r in pedidos}
@@ -199,10 +196,8 @@ def cargar_csv(raiz: Path,corte:date):
 
 
 def cargar_postgres(url,corte):
-    # Descarga vistas completas: con una base remota y otros lectores, 10 s no alcanzan para v_lineas_cliente.
     with conectar(url, limite_s=60) as c:
         def leer(vista,campo):
-            # Ambos identificadores pertenecen a esta lista fija, nunca a entrada del agente.
             from psycopg import sql
             q=sql.SQL('SELECT * FROM centinela.{} WHERE {} <= %s').format(sql.Identifier(vista),sql.Identifier(campo))
             parametros=(corte,)
@@ -228,7 +223,7 @@ class FuenteCacheada:
         self._guardados: dict[date, tuple[float, Snapshot]] = {}
 
     def __call__(self, corte):
-        with self._candado:  # quien llega durante una lectura espera el mismo resultado en vez de repetirla
+        with self._candado:
             guardado = self._guardados.pop(corte, None)
             if guardado is None or time.monotonic() - guardado[0] > self.VIGENCIA_S:
                 guardado = (time.monotonic(), self._cargar(corte))

@@ -35,7 +35,6 @@ class ModeloDemanda:
     def matriz(filas, categorias):
         x = filas[FEATURES].copy()
         for c in CATEGORICAS:
-            # Categorías aprendidas SOLO en train; desconocidas -> -1 (missing en LightGBM).
             x[c] = pd.Categorical(x[c], categories=categorias[c]).codes.astype('int32')
         return x
 
@@ -49,7 +48,6 @@ class ModeloDemanda:
 
     def estimar(self, filas):
         valores = np.maximum(0., self.booster.predict(self.matriz(filas, self.categorias), num_threads=2))
-        # Poca historia: baseline explícito, no 90 días ficticios de ceros.
         pocos = filas.dias_historia.to_numpy() < 90
         valores[pocos] = (filas.demanda_30d / filas.dias_historia.clip(upper=30)).to_numpy()[pocos]
         if not np.isfinite(valores).all():
@@ -97,7 +95,6 @@ def entrenar(datos, meses=3, folds=3, iteraciones=160):
         if pd.Timestamp(o).is_month_end and periodos(o, meses)[-1][2] <= datos.fin)
     evaluaciones, detalle_cortes = [], []
     for origen in candidatos:
-        # El gap se determina por fin de la ETIQUETA, no por el índice de fila.
         train = filas.loc[filas.fin <= origen]
         test = filas.loc[filas.origen == origen]
         if train.origen.nunique() < 3 or test.horizonte.nunique() != meses:

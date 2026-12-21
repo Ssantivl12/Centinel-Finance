@@ -66,7 +66,6 @@ class SimulacionChurn:
     def _revisar(self, caso: CasoChurnSimulado) -> None:
         actual = caso.planes[-1] if caso.planes else None
         nuevo = self._diagnostico(caso)
-        # El paso de un día, por sí solo, no cambia qué condiciones debe respetar el plan.
         if actual and self._mismo_contexto(actual.diagnostico, nuevo) and (
             not actual.decision or actual.decision.resultado == "aceptar"
         ):

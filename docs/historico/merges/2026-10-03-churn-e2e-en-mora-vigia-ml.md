@@ -2,7 +2,7 @@
 
 Fecha: 2026-10-03. Base común: `0a74587`. Punta de `mora/vigia-ml` antes del merge: `e740fcb`. Punta de `churn-e2e`: `236d042`.
 
-> Registro histórico del merge `2a850a9`, conservado como evidencia de integración. Revisado el 2026-10-03 frente a `main` (`908ef09`); las pruebas de este documento pertenecen al merge, no al HEAD actual. Las guías vigentes están en [arquitectura](../arquitectura-actual.md), [operación](../operacion-y-validacion.md) y [mora](../escenarios/mora/README.md).
+> Registro histórico del merge `2a850a9`, conservado como evidencia de integración. Revisado el 2026-10-03 frente a `main` (`908ef09`); las pruebas de este documento pertenecen al merge, no al HEAD actual. Las guías vigentes están en [arquitectura](../../arquitectura/README.md), [operación](../../operacion/configuracion.md) y [mora](../../modulos/cartera/README.md).
 
 Para ver el detalle completo:
 
@@ -38,7 +38,7 @@ Se mantuvo el Vigía SQL de esta rama porque cubre más de lo que pide FIN-POL-0
 
 - El detector de `churn-e2e` se movió a `backend/vigia/mora_snapshot.py`, sin cambios de lógica. Solo lo usan `herramientas/evaluar_kit.py` (evaluación fuera de línea sobre CSV y semillas) y `tests/test_cumplimiento_kit.py`.
 - En ese merge `_barrer_todo` dejó de barrer mora y `/simulacion/evaluar` cubría churn/descuentos. En `908ef09` también barre margen, quiebre y ventas bajo costo.
-- La sección `mora_detectados` de `evaluar_kit.py` sigue midiendo snapshot. La evaluación SQL ya está implementada por separado en `herramientas/evaluar_mora.py`, con [replay del kit y cuatro semillas](../escenarios/mora/evaluacion-kit.json).
+- La sección `mora_detectados` de `evaluar_kit.py` sigue midiendo snapshot. La evaluación SQL ya está implementada por separado en `herramientas/evaluar_mora.py`, con [replay del kit y cuatro semillas](../../modulos/cartera/evaluacion-kit.json).
 
 ## Resolución por archivo
 
@@ -93,4 +93,4 @@ Se mantuvo el Vigía SQL de esta rama porque cubre más de lo que pide FIN-POL-0
 - El servicio de migraciones ya reaplica `02`, `03`, `04`, `06`, `07` y `08`, y corrige el esquema de pgvector. Para un volumen existente usa `docker compose run --rm migraciones`; no hace falta borrarlo para actualizar vistas.
 - `evaluar_mora.py` mide el Vigía SQL; `evaluar_kit.py` conserva la comparación de snapshot con otro alcance.
 - Se agregaron Cartera, los escenarios de margen/quiebre/bajo costo y el monitor de churn desde ejecución. El despacho actual vive en `_despachar`, no en `_analizar_nuevas` del merge inicial.
-- Las limitaciones vigentes se mantienen en [estado y pendientes](../estado-y-pendientes.md).
+- Las limitaciones vigentes se mantienen en [estado y pendientes](../../estado-y-pendientes.md).

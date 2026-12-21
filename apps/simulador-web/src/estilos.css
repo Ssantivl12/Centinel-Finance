@@ -33,7 +33,7 @@ svg { flex: none; }
 h1, h2, h3, p { margin: 0; }
 h2, h3, strong { font-weight: 600; }
 
-.barra { flex: none; border-bottom: 1px solid var(--borde); }
+.barra { flex: none; border-bottom: 1px solid var(--borde); container-type: inline-size; }
 .barra-contenido {
   max-width: 1520px; margin: auto; padding-inline: clamp(16px, 3.4vw, 48px);
   min-height: 56px; display: flex; align-items: center; gap: 12px;
@@ -45,7 +45,24 @@ h2, h3, strong { font-weight: 600; }
 }
 .barra-divisor { width: 1px; height: 16px; background: var(--borde); }
 .barra-producto, .barra-modo { color: var(--muted); font-size: .82rem; }
-.barra-modo { margin-left: auto; }
+.barra-modo { margin-left: 4px; }
+.barra-arquitectura {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin-left: auto;
+  padding: 6px 11px; color: var(--acento); border: 1px solid #746342; border-radius: 6px;
+  background: #2b281e; font-size: .82rem; font-weight: 600; text-decoration: none;
+}
+.barra-arquitectura:hover, .barra-arquitectura[aria-current] { background: #403622; border-color: var(--acento); }
+@media (max-width: 1220px) { .barra-modo { display: none; } }
+@media (max-width: 760px) {
+  .barra-arquitectura { font-size: .78rem; min-height: 34px; padding: 4px 8px; }
+  .barra-vistas { order: 1; }
+}
+@container (max-width: 60rem) {
+  .barra-modo { display: none; }
+}
+@container (max-width: 49rem) {
+  .barra-producto, .barra-divisor { display: none; }
+}
 .barra-vistas { display: flex; align-self: stretch; gap: 4px; margin-left: 12px; }
 .barra-vistas a {
   display: flex; align-items: center; padding: 0 12px; border-bottom: 2px solid transparent;

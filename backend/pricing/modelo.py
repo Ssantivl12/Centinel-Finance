@@ -13,8 +13,6 @@ from pricing.datos import CATEGORICAS, FEATURES, VERSION, DatosInsuficientes, co
 
 PARAMETROS = dict(loss_function='Poisson', eval_metric='Poisson', learning_rate=.06, random_seed=7,
     thread_count=4, cat_features=CATEGORICAS, monotone_constraints={'precio_indice':-1},
-    # Sin combinaciones de categóricas: CatBoost las cruza con cortes de variables numéricas
-    # y esos CTR escapan a la restricción monótona del precio.
     max_ctr_complexity=1, has_time=True, allow_writing_files=False, verbose=False)
 
 
@@ -31,7 +29,6 @@ class ModeloDemanda:
         self.metadata = metadata
 
     def predecir(self, features):
-        # Poisson devuelve exp(raw); se especifica para evitar ambigüedad del predictor.
         pred = np.asarray(self.modelo.predict(features[FEATURES], prediction_type='Exponent'), dtype=float)
         if not np.isfinite(pred).all():
             raise DatosInsuficientes('El modelo produjo una demanda no finita')
@@ -116,11 +113,9 @@ def entrenar(datos, panel, *, iteraciones=300, profundidad=6, horizonte=28):
     if train.cantidad.nunique() < 2:
         raise DatosInsuficientes('La demanda de entrenamiento es constante; no hay variación para aprender una curva')
     parametros = {**PARAMETROS, 'iterations':iteraciones, 'depth':profundidad}
-    # Todas las filas pesan igual: ponderar distinto los días sin venta sesga el nivel de demanda.
     seleccion = CatBoostRegressor(**parametros)
     seleccion.fit(train[FEATURES], train.cantidad, eval_set=(validacion[FEATURES], validacion.cantidad),
                   early_stopping_rounds=40)
-    # El horizonte de prueba (después del origen) no participa en el ajuste ni en la parada temprana.
     evaluacion, error_sku = evaluar_horizonte(ModeloDemanda(seleccion, {}), panel, origen, horizonte)
     evaluacion.update({'inicio_validacion':str(inicio_validacion.date()), 'filas_train':len(train),
                        'filas_validacion':len(validacion)})

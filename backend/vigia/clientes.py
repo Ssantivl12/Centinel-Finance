@@ -82,7 +82,6 @@ def relacionar(alerta,otras,snapshot):
 
 def barrer(almacen,snapshot):
     nuevas=[]
-    # Una recompra cierra el episodio comercial sin cambiar el expediente de cartera.
     for a in list(almacen.alertas.values()):
         if a.tipo!='cliente_en_fuga' or not a.episodio or a.estado_episodio not in ('activo','en_observacion'): continue
         if a.episodio.startswith('cliente_deterioro:'): continue
@@ -104,7 +103,6 @@ def barrer(almacen,snapshot):
                 a.estado_episodio=estado
                 almacen.registrar('episodio_observado',a.alert_id,{'estado':estado,'corte':str(snapshot.corte)})
     for a in detectar(snapshot):
-        # El deterioro con compras continuas conserva un expediente durante su revisión.
         activa=next((prev for prev in almacen.alertas.values()
             if prev.tipo==a.tipo and prev.entidad.entidad_id==a.entidad.entidad_id
             and prev.episodio and prev.episodio.startswith('cliente_deterioro:')
@@ -117,7 +115,6 @@ def barrer(almacen,snapshot):
         a.relacionadas=relacionar(a,almacen.alertas.values(),snapshot)
         anterior=almacen.alertas.get(a.alert_id)
         if anterior:
-            # Mantener inmutable el corte/evidencia aprobable durante todo su workflow.
             anterior.relacionadas=a.relacionadas
             if anterior.estado=='nueva':
                 a.historial_estados=anterior.historial_estados; a.creada_en=anterior.creada_en

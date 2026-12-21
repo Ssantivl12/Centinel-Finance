@@ -1,7 +1,4 @@
--- Proyecciones sin PII. Todas las herramientas deben filtrar por su corte explícito.
 SET search_path TO centinela;
--- Mismas columnas que 06_churn_dimensiones.sql: un CREATE OR REPLACE no puede quitar columnas, así que con
--- definiciones distintas 03 fallaría al reaplicarse después de 06 (migración de volúmenes existentes).
 CREATE OR REPLACE VIEW v_eventos_pedidos AS
 SELECT pedido_id, fecha, cliente_id, vendedor_id, ciudad, estado, canal FROM pedidos;
 CREATE OR REPLACE VIEW v_lineas_cliente AS

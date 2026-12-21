@@ -12,7 +12,7 @@ import re
 from contratos.alerta import TipoAlerta
 from contratos.paquete import PoliticaAplicable
 
-CLAUSULAS: dict[str, tuple[str, str, str]] = {  # chunk_id → (codigo, seccion, extracto)
+CLAUSULAS: dict[str, tuple[str, str, str]] = {
     "COM-POL-002#2": ("COM-POL-002", "2", "Topes de descuento sin aprobación: Grandes superficies 18%, Mayoristas 15%, "
                       "Minoristas 10%, Institucional 12%. Con aprobación especial de Gerencia Comercial: hasta 21%, 18%, "
                       "13% y 15%."),

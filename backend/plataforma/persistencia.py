@@ -13,7 +13,6 @@ from contextlib import contextmanager
 import psycopg
 from psycopg.types.json import Jsonb
 
-# Los keepalives mantienen viva la conexión inactiva tras NAT y detectan en segundos una base caída.
 OPCIONES = {'connect_timeout': 5, 'options': '-c lock_timeout=15s',
             'keepalives': 1, 'keepalives_idle': 30, 'keepalives_interval': 10, 'keepalives_count': 3}
 
@@ -27,7 +26,6 @@ class RepositorioPostgres:
         if self._conexion is None or self._conexion.closed:
             self._conexion=psycopg.connect(self.url,**OPCIONES)
         c=self._conexion
-        # En pipeline viajan juntos; el servidor lee el estado solo después de obtener el candado.
         with c.pipeline():
             c.execute('SELECT pg_advisory_xact_lock(78345192)')
             cur=c.execute('SELECT actualizado_en, CASE WHEN actualizado_en IS DISTINCT FROM %s::timestamptz '
@@ -43,8 +41,7 @@ class RepositorioPostgres:
             try:
                 version,contenido=self._leer(conocida)
             except psycopg.OperationalError:
-                if not self._caida(): raise  # p. ej. lock_timeout: la conexión sigue sana
-                # La base cerró la conexión inactiva: una nueva, antes de haber hecho nada.
+                if not self._caida(): raise
                 self._conexion=None
                 version,contenido=self._leer(conocida)
             c=self._conexion
@@ -73,7 +70,6 @@ class RepositorioPostgres:
     def guardar(self,c,contenido,eventos):
         """Escribe el estado y la auditoría nueva; devuelve la versión escrita."""
         with c.pipeline():
-            # clock_timestamp: dos transacciones nunca comparten versión, aunque empiecen a la vez.
             estado=c.execute('INSERT INTO centinela_app.estado(id,contenido,actualizado_en) VALUES(1,%s,clock_timestamp()) '
                              'ON CONFLICT(id) DO UPDATE SET contenido=excluded.contenido,actualizado_en=excluded.actualizado_en '
                              'RETURNING actualizado_en',(Jsonb(contenido),))

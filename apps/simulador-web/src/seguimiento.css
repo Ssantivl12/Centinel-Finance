@@ -79,3 +79,7 @@
 @media (max-width: 799px) {
   .panel-operacion[data-abierto="true"] { max-height: min(56dvh, 500px); }
 }
+
+.seguimiento-comparacion a {
+  display: inline-flex; align-items: center; min-height: 36px; color: var(--acento); text-underline-offset: 3px;
+}

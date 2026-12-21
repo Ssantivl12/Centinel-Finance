@@ -64,7 +64,6 @@ def _alerta(fila, control, consultas, snapshot, ahora):
 def barrer(almacen, snapshot) -> list[str]:
     """Revisa una vez la última semana cerrada. Las semanas ya revisadas no se recalculan."""
     fin = str(semana_cerrada(snapshot.corte)[1])
-    # Solo cuenta lo revisado desde el último reinicio: la bitácora persistente sobrevive a él.
     for evento in reversed(almacen.bitacora):
         if evento.tipo == 'simulacion_reiniciada':
             break

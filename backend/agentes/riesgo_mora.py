@@ -17,11 +17,11 @@ from sklearn.metrics import roc_auc_score
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from agentes.consultas import registrada
+from agentes.consultas import PAGOS_AL_CORTE, registrada
 from contratos.consulta import ConsultaRegistrada
 
-VERSION_VARIABLES = "mora-ml-1"
-DIAS_ETIQUETA = 15  # FIN-POL-004 sección 4: desde 16 días vencida se escala de recordatorio a llamada
+VERSION_VARIABLES = "mora-ml-2"
+DIAS_ETIQUETA = 15
 VENTANA_DIAS = 365
 DIAS_VALIDACION = 60
 MIN_EJEMPLOS = 200
@@ -37,11 +37,9 @@ FACTORES = (
     "Plazo de pago en días",
 )
 
-# ponytail: una factura cuenta como pagada en la fecha de su último pago; el kit no tiene pagos parciales.
-HISTORIAL_FACTURAS = """
-WITH pagos AS (
-  SELECT factura_id, max(fecha_pago) AS fecha_pago FROM centinela.v_pagos WHERE fecha_pago <= %(corte)s GROUP BY 1)
-SELECT f.cliente_id, c.plazo_dias, c.cupo_credito, f.fecha_factura, f.fecha_vencimiento, f.valor_total, p.fecha_pago
+HISTORIAL_FACTURAS = PAGOS_AL_CORTE + """
+SELECT f.cliente_id, c.plazo_dias, c.cupo_credito, f.fecha_factura, f.fecha_vencimiento, f.valor_total,
+       CASE WHEN p.pagado >= f.valor_total THEN p.fecha_pago END, p.fechas, p.importes
 FROM centinela.v_facturas f
 JOIN centinela.v_clientes_credito c USING (cliente_id)
 LEFT JOIN pagos p USING (factura_id)
@@ -59,6 +57,7 @@ class Historial:
     vencimiento: np.ndarray
     pago: np.ndarray
     valor: np.ndarray
+    abonos: tuple = ()
 
 
 @dataclass
@@ -83,7 +82,10 @@ def agrupar(filas: list[tuple]) -> dict[str, Historial]:
             emision=np.array([f[3].toordinal() for f in propias], dtype=float),
             vencimiento=np.array([f[4].toordinal() for f in propias], dtype=float),
             pago=np.array([f[6].toordinal() if f[6] else np.inf for f in propias], dtype=float),
-            valor=np.array([float(f[5]) for f in propias]))
+            valor=np.array([float(f[5]) for f in propias]),
+            abonos=tuple((i, fecha.toordinal(), float(valor))
+                         for i, f in enumerate(propias) if len(f) > 7 and f[7]
+                         for fecha, valor in zip(f[7], f[8]) if not f[6] or fecha < f[6]))
     return historiales
 
 
@@ -101,13 +103,17 @@ def variables(h: Historial, puntos: np.ndarray) -> np.ndarray:
     reciente, hay_reciente = promedio(pagada & (h.pago > t - 90))
     previo, hay_previo = promedio((h.pago <= t - 90) & (h.pago > t - VENTANA_DIAS))
     abierta = (h.emision < t) & ~pagada
+    saldos = np.broadcast_to(h.valor, abierta.shape).copy()
+    for indice, fecha, importe in h.abonos:
+        saldos[puntos >= fecha, indice] -= importe
+    abierta &= saldos > 0
     vencida = abierta & (h.vencimiento < t)
     return np.column_stack([
         reciente,
         previo,
         np.where(hay_reciente & hay_previo, reciente - previo, 0.0),
-        100 * np.where(vencida, h.valor, 0.0).sum(axis=1) / h.cupo,
-        100 * np.where(abierta, h.valor, 0.0).sum(axis=1) / h.cupo,
+        100 * np.where(vencida, saldos, 0.0).sum(axis=1) / h.cupo,
+        100 * np.where(abierta, saldos, 0.0).sum(axis=1) / h.cupo,
         np.where(vencida, t - h.vencimiento, 0.0).max(axis=1),
         np.full(len(puntos), h.plazo),
     ])

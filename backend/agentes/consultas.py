@@ -52,12 +52,29 @@ def registrada(nombre: str, huella: str, parametros: dict[str, Any], columnas: l
     )
 
 
-TENDENCIA_DIAS_PAGO = """
+PAGOS_AL_CORTE = """
+WITH diarios AS (
+  SELECT factura_id, fecha_pago, sum(valor) AS valor
+  FROM centinela.v_pagos WHERE fecha_pago <= %(corte)s GROUP BY factura_id, fecha_pago),
+acumulados AS (
+  SELECT *, sum(valor) OVER (PARTITION BY factura_id ORDER BY fecha_pago) AS acumulado
+  FROM diarios),
+pagos AS (
+  SELECT a.factura_id, sum(a.valor) AS pagado,
+         max(a.fecha_pago) FILTER (WHERE a.acumulado >= f.valor_total
+                                   AND a.acumulado - a.valor < f.valor_total) AS fecha_pago,
+         array_agg(a.fecha_pago ORDER BY a.fecha_pago) AS fechas,
+         array_agg(a.valor ORDER BY a.fecha_pago) AS importes
+  FROM acumulados a JOIN centinela.v_facturas f USING (factura_id)
+  GROUP BY a.factura_id)
+"""
+
+TENDENCIA_DIAS_PAGO = PAGOS_AL_CORTE + """
 SELECT to_char(date_trunc('month', f.fecha_factura), 'YYYY-MM') AS mes,
        round(avg(p.fecha_pago - f.fecha_factura), 1) AS dias_pago_prom,
        count(*) AS facturas_pagadas
-FROM centinela.v_facturas f JOIN centinela.v_pagos p USING (factura_id)
-WHERE f.cliente_id = %(cliente_id)s AND f.fecha_factura <= %(corte)s AND p.fecha_pago <= %(corte)s
+FROM centinela.v_facturas f JOIN pagos p USING (factura_id)
+WHERE f.cliente_id = %(cliente_id)s AND f.fecha_factura <= %(corte)s AND p.pagado >= f.valor_total
 GROUP BY 1 ORDER BY 1
 """
 
@@ -93,7 +110,7 @@ SELECT c.cliente_id, c.segmento, c.plazo_dias, c.cupo_credito AS cupo_cop,
        round(pc.abierto)::bigint AS saldo_abierto_cop,
        round(pc.vencido)::bigint AS saldo_vencido_cop,
        pc.max_dias_vencido,
-       round(100 * pc.vencido / (SELECT sum(vencido) FROM por_cliente), 1) AS pct_vencido_total,
+       round(100 * pc.vencido / nullif((SELECT sum(vencido) FROM por_cliente), 0), 1) AS pct_vencido_total,
        (SELECT max(fecha_factura) FROM centinela.v_facturas
         WHERE cliente_id = %(cliente_id)s AND fecha_factura <= %(corte)s) AS ultima_factura
 FROM centinela.v_clientes_credito c JOIN por_cliente pc USING (cliente_id)

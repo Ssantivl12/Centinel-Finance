@@ -14,11 +14,9 @@ from vigia.deteccion import Deteccion
 from vigia.mora import detectar_mora
 from vigia.resultados import VERIFICADORES, VERIFICADORES_SNAPSHOT, Revision
 
-# El orden importa: la alerta de tendencia se crea antes de que los detectores de cartera se supriman o fusionen en ella.
 DETECTORES = {TipoAlerta.mora_creciente: detectar_mora, TipoAlerta.cartera_vencida: detectar_cartera}
 
 Vigia = Callable[[date], list[Deteccion]]
-# Verificación de resultado de una alerta ejecutada a un horizonte; None si su tipo todavía no tiene verificador.
 Monitor = Callable[[Alerta, date, int], Revision | None]
 
 
@@ -52,7 +50,15 @@ def monitor_postgres(url: str) -> Monitor:
 def crear_vigia() -> Vigia | None:
     """Sin base de datos no hay Vigía: el reloj avanza sin detectar."""
     url = os.environ.get("DATABASE_URL")
-    return vigia_postgres(url) if url else None
+    if not url:
+        return None
+    from agentes.politicas import FIN_POL_004, vigentes
+    detectar = vigia_postgres(url)
+
+    def revisar(corte: date) -> list[Deteccion]:
+        return detectar(corte) if vigentes(FIN_POL_004, corte) else []
+
+    return revisar
 
 
 def monitor_snapshot(fuente: Callable) -> Monitor:

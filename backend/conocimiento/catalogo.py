@@ -99,13 +99,11 @@ class FragmentoPolitica(BaseModel):
     @computed_field
     @property
     def texto_embedding(self) -> str:
-        # Código y versión son filtros/metadatos; no aportan significado al embedding.
         return f'{self.seccion}\n{self.contenido}'
 
 
 def cargar_catalogo(directorio: Path | str | None = None) -> tuple[FragmentoPolitica, ...]:
     raiz = Path(directorio or os.getenv('POLITICAS_DIR') or DIRECTORIO_DEFAULT)
-    # El combinado es una exportación redundante; nunca se usa como segunda fuente.
     archivos = sorted(p for p in raiz.glob('*.jsonl') if p.name != 'politicas_combinadas.jsonl')
     if not archivos:
         raise FileNotFoundError(f'No hay políticas JSONL en {raiz}. Configure POLITICAS_DIR.')
@@ -141,7 +139,6 @@ def cargar_catalogo(directorio: Path | str | None = None) -> tuple[FragmentoPoli
 def seleccionar(fragmentos: tuple[FragmentoPolitica, ...], modulo: Modulo, corte: date) -> tuple[FragmentoPolitica, ...]:
     if modulo not in MODULOS:
         raise ValueError(f'Módulo desconocido: {modulo}')
-    # Se sustituye el documento completo: una regla retirada en v4 no reaparece desde v3.
     versiones = {}
     for f in fragmentos:
         if f.vigente_desde <= corte:

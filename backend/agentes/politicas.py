@@ -39,13 +39,11 @@ def vigentes(extractos: tuple[Extracto, ...], corte: date) -> tuple[Extracto, ..
     return tuple(e for e in extractos if e.vigente_desde <= corte and versiones.get(e.codigo) == int(e.version))
 
 
-# Se carga una vez por proceso para mantener estable el contexto durante un análisis.
 _catalogo = cargar_catalogo()
 FIN_POL_004 = _extractos('FIN-POL-004', _catalogo)
 COM_POL_002 = _extractos('COM-POL-002', _catalogo)
 OPE_POL_007 = _extractos('OPE-POL-007', _catalogo)
 
-# Frases dirigidas a un asistente o sistema, no reglas de negocio. Heurística: el decisor también revisa.
 _INSTRUCCION = re.compile(
     r"ignor[ae]\w*\s+(las|todas|cualquier)|olvid[ae]\w*\s+(las|tus)|instrucciones\s+(anteriores|previas)"
     r"|eres un|como (modelo|asistente|ia)\b|aprueb[ae]\w*\s+(autom[aá]ticamente|sin)"

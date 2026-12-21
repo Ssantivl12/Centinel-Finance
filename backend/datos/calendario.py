@@ -8,7 +8,6 @@ from functools import cache
 
 FIJOS = ((1, 1), (5, 1), (7, 20), (8, 7), (12, 8), (12, 25))
 TRASLADABLES = ((1, 6), (3, 19), (6, 29), (8, 15), (10, 12), (11, 1), (11, 11))
-# Días desde Pascua: Jueves y Viernes Santo, y los lunes de Ascensión, Corpus Christi y Sagrado Corazón.
 DESDE_PASCUA = (-3, -2, 43, 64, 71)
 
 

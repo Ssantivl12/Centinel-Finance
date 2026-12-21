@@ -1,6 +1,6 @@
 # Consultas, política y trazabilidad de mora
 
-Revisión del 2026-10-03. Véase también [datos y políticas generales](../../datos-y-politicas.md).
+Revisión del 2026-10-03. Véase también [datos y políticas generales](../../arquitectura/datos-y-corte.md).
 
 ## Fuente de verdad
 
@@ -9,7 +9,7 @@ El kit aporta `facturas`, `pagos` y `clientes`. `infra/db/02_vistas_agentes.sql`
 | Consulta | Cómo calcula y para qué sirve | Precaución |
 |---|---|---|
 | `deteccion_mora` | Mediana histórica de facturas pagadas emitidas de 365 a 120 días antes del corte; compara con 30 días de facturas recientes maduras, emitidas hasta `corte − ceil(1,5 × mediana histórica)` | Mínimo 5 facturas base y 4 recientes; abiertas sin pago cuentan con días transcurridos. Detecta si mediana reciente >1,5 veces base, no por promedio mensual. |
-| `tendencia_dias_pago` | Media por mes de factura de días entre factura y pagos observados hasta el corte, con conteo de facturas pagadas | `JOIN` con pagos; facturas aún abiertas no entran y varios pagos de una factura pueden generar varias filas. No es un modelo de predicción. |
+| `tendencia_dias_pago` | Media mensual de días desde la emisión hasta la liquidación, una vez por factura | Agrupa los abonos diarios y toma el último día en que el acumulado pasó de insuficiente a suficiente. Excluye las facturas abiertas al corte |
 | `antiguedad_cartera` | Resta pagos acumulados por factura al corte, conserva saldos positivos y agrupa en al día, 1–15, 16–30, 31–60 y más de 60 días | Un saldo pertenece a un tramo según su vencimiento al corte, no según una fecha futura. |
 | `exposicion_cliente` | Suma saldo abierto y vencido, compara con cupo, calcula días de la factura abierta más atrasada y porcentaje del vencido total | El porcentaje usa el vencido total de la cartera visible al corte. El cupo es atributo del catálogo, sin historial de revisiones. |
 | `estado_cartera` | Disparadores de vencido por tramo, exceso de cupo y concentración para todos los clientes | Sobrecupo exige además >15 días vencido; concentración y escalamiento material usan 5 millones como calibración del equipo. |
@@ -17,7 +17,7 @@ El kit aporta `facturas`, `pagos` y `clientes`. `infra/db/02_vistas_agentes.sql`
 
 FIN-POL-004 sección 5 describe aumento >50% frente al histórico **o** concentración >10% del vencido. El Vigía de `vigia/mora.py` y `vigia/cartera.py` ya aplica disparadores al avanzar y crea IDs `A-…`. Su triage distingue Bandeja/Digest y fusiona o suprime casos cubiertos por una tendencia. `/cartera/control` los presenta al reloj actual. `A-0001` solo identifica de forma estable al ejemplo cuando se arranca sin fuente.
 
-Los umbrales SQL están en las dataclasses del Vigía y no se cargan por vigencia desde JSONL. Por eso el detector opera también antes del 2026-01-01, aunque no hay política documental anterior. La media mensual es contexto descriptivo y no la regla de detección vigente. `mora_snapshot.py` implementa otra regla para evaluaciones fuera de línea y no crea alertas en la API.
+Los umbrales SQL están en las clases del Vigía. La API comprueba la vigencia de FIN-POL-004 antes del barrido financiero. El replay histórico llama al detector SQL directamente y permite estudiar fechas anteriores a 2026. La media mensual es descriptiva. `mora_snapshot.py` implementa la regla de evaluación fuera de línea.
 
 ## Acciones permitidas
 
@@ -64,6 +64,6 @@ uv run pytest tests/test_consultas.py tests/test_acciones.py tests/test_grafo.py
 uv run --env-file ../.env pytest tests/test_consultas_db.py tests/test_vigia_db.py -q
 ```
 
-Usa un `.env` de pruebas, sin la `APP_DATABASE_URL` del estado de demo que quieras conservar; las fixtures reinician el almacén. Las pruebas `db` se omiten si falta conexión. Para reproducir tendencia en vivo, reinicia el reloj en 2026-07-01, avanza de a un día hasta 2026-07-09 con PostgreSQL y busca `mora_creciente` de C0496 en los IDs `A-…`. `/simulacion/evaluar` no ejecuta el Vigía SQL. La [demo integrada](../../demo-cinco-minutos.md) distingue modelos simulados y proveedores reales.
+Usa un `.env` de pruebas, sin la `APP_DATABASE_URL` del estado de demo que quieras conservar; las fixtures reinician el almacén. Las pruebas `db` se omiten si falta conexión. Para reproducir tendencia en vivo, reinicia el reloj en 2026-07-01, avanza de a un día hasta 2026-07-09 con PostgreSQL y busca `mora_creciente` de C0496 en los IDs `A-…`. `/simulacion/evaluar` no ejecuta el Vigía SQL. La [demo integrada](../../reto/demo-cinco-minutos.md) distingue modelos simulados y proveedores reales.
 
-`DetalleAlerta.verificaciones` conserva el monitor 7/30/60 desde ejecución: ≥90% recuperado y disparador apagado para resolver. La consulta `recuperacion_mora` trata una factura con cualquier pago como pagada, conforme al kit de pagos completos; no sirve sin adaptación para un ERP con abonos parciales. El verificador de agentes comprueba cifras frente a consultas; esa comprobación no valida causalidad ni corrige esas limitaciones de origen.
+`DetalleAlerta.verificaciones` conserva revisiones a 7, 30 y 60 días de la ejecución. Para resolver se requiere recuperar al menos el 90 % y que cese el disparador. `recuperacion_mora` descuenta los abonos previos a la ejecución y limita la recuperación por factura al saldo pendiente inicial. No atribuye causalidad.

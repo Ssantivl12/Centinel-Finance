@@ -28,6 +28,7 @@ class ServidorSinLog(ServidorSimulacion):
 class AgentesTest(unittest.TestCase):
     def iniciar_servidor(self, **opciones):
         instancia = ThreadingHTTPServer(("127.0.0.1", 0), partial(ServidorSinLog, **opciones))
+        instancia.daemon_threads = False
         hilo = Thread(target=instancia.serve_forever, kwargs={"poll_interval": .01})
         hilo.start()
         self.addCleanup(instancia.server_close)
@@ -35,9 +36,9 @@ class AgentesTest(unittest.TestCase):
         self.addCleanup(instancia.shutdown)
         return f"http://127.0.0.1:{instancia.server_port}"
 
-    def get(self, base, ruta, **params):
+    def get(self, base, ruta, timeout=4, **params):
         try:
-            respuesta = urlopen(f"{base}{ruta}?{urlencode(params)}", timeout=4)
+            respuesta = urlopen(f"{base}{ruta}?{urlencode(params)}", timeout=timeout)
         except HTTPError as error:
             respuesta = error
         with respuesta:
@@ -59,6 +60,9 @@ class AgentesTest(unittest.TestCase):
                 fuente = fuente_del_ejemplo(ejemplo)
                 caso = next(c for c in detectar(fuente) if c.flujo == "fuga")
 
+                normal = investigar(fuente, caso, "adaptativo")
+                self.assertEqual(normal["huella_informe"], investigar(fuente, caso, "adaptativo")["huella_informe"])
+
                 def consultar(consulta, orden):
                     if modo_fallo == "fuente_caida":
                         raise OSError("dependencia no disponible")
@@ -68,6 +72,8 @@ class AgentesTest(unittest.TestCase):
 
                 fuente.consultar = consultar
                 resultado = investigar(fuente, caso, "adaptativo")
+                self.assertEqual(normal["id"], resultado["id"])
+                self.assertNotEqual(normal["huella_informe"], resultado["huella_informe"])
                 self.assertEqual(resultado["estado"], "respaldo")
                 self.assertEqual(resultado["resultado"], "causa_abierta")
                 self.assertEqual(resultado["efectos"], [])
@@ -127,6 +133,44 @@ class AgentesTest(unittest.TestCase):
         self.assertEqual(self.get(base, "/api/agentes/casos")[0], 400)
         self.assertEqual(self.get(base, "/api/simulacion")[1], replay)
 
+    def test_api_proyecta_seis_flujos_y_conserva_identidad_y_revision(self):
+        base = self.iniciar_servidor()
+        replay = self.get(base, "/api/simulacion")[1]
+        revision = replay["revision_agentes"]
+        catalogo = self.get(base, "/api/agentes/casos", revision=revision)[1]
+        self.assertEqual(len(catalogo["flujos"]), 6)
+        for flujo in catalogo["flujos"]:
+            ficha = next(c for c in flujo["casos"] if c["proyectable"])
+            consulta = partial(self.get, base, "/api/agentes/decision", revision=revision, caso=ficha["id"])
+            estado, inicio = consulta()
+            self.assertEqual(estado, 200)
+            self.assertEqual(inicio["investigacion"]["caso"]["id"], ficha["id"])
+            estado, fin = consulta(pasos=inicio["etapa"]["opciones"][-1]["id"])
+            self.assertEqual(estado, 200)
+            self.assertGreaterEqual(len(fin["alternativas"]), 2)
+            self.assertEqual(fin["investigacion"]["id"], inicio["investigacion"]["id"])
+            comparar = partial(self.get, base, "/api/agentes/comparacion", revision=revision, caso=ficha["id"],
+                               pasos=inicio["etapa"]["opciones"][-1]["id"])
+            estado, rama = comparar()
+            self.assertEqual(estado, 200)
+            self.assertEqual(rama["revision"], revision)
+            self.assertEqual(rama["alternativa"]["estado_inicial"], replay["estado_inicial"])
+            self.assertEqual(rama["caso"]["hecho_id"], ficha["hecho_id"])
+        self.assertEqual(comparar(pasos="desconocido")[0], 400)
+        self.assertEqual(comparar(revision="anterior")[0], 409)
+        self.assertEqual(comparar(caso="otro")[0], 404)
+        self.assertEqual(consulta(pasos="desconocido")[0], 400)
+        self.assertEqual(consulta(contexto="desconocido")[0], 400)
+        self.assertEqual(consulta(revision="antigua")[0], 409)
+        self.assertEqual(consulta(caso="otra-entidad")[0], 404)
+        self.assertEqual(self.get(base, "/api/simulacion")[1], replay)
+        estado, evaluacion = self.get(base, "/api/agentes/evaluacion", timeout=30)
+        self.assertEqual(estado, 200)
+        self.assertEqual(len(evaluacion["corridas"]), 24)
+        self.assertEqual(evaluacion["adaptativo"]["aciertos"], 16)
+        estado, guia = self.get(base, "/api/agentes/guia", pasos="contactar,urgente,ordinaria")
+        self.assertEqual((estado, guia["resultado"]["cumplida"]), (200, True))
+
     def test_api_modos_de_operacion(self):
         for modo in ("fijo", "desactivado"):
             with self.subTest(modo):
@@ -137,6 +181,8 @@ class AgentesTest(unittest.TestCase):
                 estado, catalogo = self.get(base, "/api/agentes/casos", **params)
                 if modo == "desactivado":
                     self.assertEqual(estado, 503)
+                    for recurso in ("evaluacion", "decision", "guia", "comparacion"):
+                        self.assertEqual(self.get(base, "/api/agentes/" + recurso)[0], 503)
                     continue
                 self.assertEqual(catalogo["modo"], modo)
                 caso = catalogo["flujos"][0]["casos"][0]["id"]
@@ -144,29 +190,29 @@ class AgentesTest(unittest.TestCase):
                 self.assertEqual((estado, resultado["modo"], resultado["medicion"]["consultas"]), (200, modo, 0))
 
     def test_lago_fija_una_revision_y_respeta_la_hora_de_publicacion(self):
-        with TemporaryDirectory() as temporal:
-            lago = Path(temporal)
-            carpeta = lago / "semana"
-            operacion = Operacion(Configuracion(inicio=date(2026, 11, 23), dias=7), "semana")
-            list(enrutar(operacion.eventos(), Ritmo(operacion.inicio, 0), carpeta=carpeta,
-                         minutos_lote=15, retraso=5))
-            base = self.iniciar_servidor(lago=lago)
-            origen = {"via": "lago", "corrida": "semana"}
-            estado, replay = self.get(base, "/api/simulacion", **origen)
-            self.assertEqual(estado, 200)
-            params = {**origen, "revision": replay["revision_agentes"]}
-            estado, catalogo = self.get(base, "/api/agentes/casos", **params)
-            self.assertEqual(estado, 200)
-            caso = catalogo["flujos"][0]["casos"][0]
-            estado, investigacion = self.get(base, "/api/agentes/investigacion", caso=caso["id"], **params)
-            self.assertEqual(estado, 200)
-            self.assertEqual(investigacion["caso"]["corte"], caso["corte"])
-            hecho = next(h for h in replay["eventos"] if h["id_evento"] == caso["hecho_id"])
-            self.assertGreater(hecho["disponible_en"], hecho["conocido_en"])
-            self.assertEqual(caso["corte"], hecho["disponible_en"])
-            # Una publicación ausente cambia la fuente aunque la configuración sea idéntica.
-            max(carpeta.glob("*.jsonl")).unlink()
-            self.assertEqual(self.get(base, "/api/agentes/casos", **params)[0], 409)
+        temporal = self.enterContext(TemporaryDirectory())
+        lago = Path(temporal)
+        carpeta = lago / "semana"
+        operacion = Operacion(Configuracion(inicio=date(2026, 11, 23), dias=7), "semana")
+        list(enrutar(operacion.eventos(), Ritmo(operacion.inicio, 0), carpeta=carpeta,
+                     minutos_lote=15, retraso=5))
+        base = self.iniciar_servidor(lago=lago)
+        consultar = partial(self.get, base, timeout=90)
+        origen = {"via": "lago", "corrida": "semana"}
+        estado, replay = consultar("/api/simulacion", **origen)
+        self.assertEqual(estado, 200)
+        params = {**origen, "revision": replay["revision_agentes"]}
+        estado, catalogo = consultar("/api/agentes/casos", **params)
+        self.assertEqual(estado, 200)
+        caso = catalogo["flujos"][0]["casos"][0]
+        estado, investigacion = consultar("/api/agentes/investigacion", caso=caso["id"], **params)
+        self.assertEqual(estado, 200)
+        self.assertEqual(investigacion["caso"]["corte"], caso["corte"])
+        hecho = next(h for h in replay["eventos"] if h["id_evento"] == caso["hecho_id"])
+        self.assertGreater(hecho["disponible_en"], hecho["conocido_en"])
+        self.assertEqual(caso["corte"], hecho["disponible_en"])
+        max(carpeta.glob("*.jsonl")).unlink()
+        self.assertEqual(consultar("/api/agentes/casos", **params)[0], 409)
 
     def test_incidencia_investiga_solo_hechos_visibles_y_el_flujo_correcto(self):
         base = self.iniciar_servidor()

@@ -109,7 +109,7 @@ Desde `backend`, con el kit descomprimido:
 ```powershell
 uv run python -m herramientas.inventario entrenar --kit ../data/Kit_Equipos --corte 2026-07-31 --meses 2 --folds 3 --modelo artifacts/inventario/2026-07-31
 uv run python -m herramientas.inventario entrenar --kit ../data/Kit_Equipos --corte 2026-09-30 --meses 3 --folds 3 --modelo artifacts/inventario/2026-09-30
-uv run python -m herramientas.evaluar_quiebre --kit ../data/Kit_Equipos --salida ../docs/escenarios/quiebre/evaluacion-kit.json
+uv run python -m herramientas.evaluar_quiebre --kit ../data/Kit_Equipos --salida ../docs/modulos/quiebre/evaluacion-kit.json
 uv run pytest tests/test_quiebre.py
 ```
 

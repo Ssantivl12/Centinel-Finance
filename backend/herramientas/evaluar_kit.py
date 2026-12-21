@@ -17,7 +17,6 @@ from vigia.mora_snapshot import detectar as detectar_mora
 
 def evaluar(kit, corte):
     s=cargar_csv(kit,corte)
-    # Oráculo independiente: diferencia de fechas multiplicada por n-1, sin redondear.
     compras=defaultdict(list)
     for p in s.pedidos:
         if p['estado']!='Cancelado': compras[p['cliente_id']].append(fecha(p['fecha']))
@@ -51,7 +50,6 @@ def main():
     informe={'origen':'kit oficial y generador local sin modificar','proveedores':'sin modelos',
              'oficial':[evaluar(args.kit,c) for c in args.cortes],'alternativos':[]}
     for semilla in args.semillas:
-        # SALIDA explícita: nunca escribe en el kit o sobre el dataset oficial.
         with tempfile.TemporaryDirectory(prefix=f'centinela-semilla-{semilla}-') as temporal:
             raiz=Path(temporal); etiquetas=raiz/'etiquetas.json'
             entorno={**os.environ,'SEMILLA':str(semilla),'SALIDA':str(raiz/'datos/csv'),
@@ -59,7 +57,6 @@ def main():
             subprocess.run([sys.executable,str(args.kit.resolve()/'generador/generar_dataset.py')],
                 env=entorno,check=True,capture_output=True,text=True)
             evaluaciones=[evaluar(raiz,c) for c in args.cortes]
-            # Leer etiquetas únicamente después de terminar toda la detección.
             sembrados=json.loads(etiquetas.read_text(encoding='utf-8'))
             for e in evaluaciones:
                 e['escenarios_sembrados']={

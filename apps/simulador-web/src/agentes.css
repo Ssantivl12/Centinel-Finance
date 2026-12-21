@@ -1,62 +1,43 @@
 .vista-agentes {
-  width: 100%; max-width: 1120px; padding-block-start: clamp(24px, 4vw, 52px);
-  line-height: 1.5;
+  width: 100%; max-width: 1280px; padding-top: 24px; line-height: 1.5;
 }
-.agente-cabecera {
-  display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 24px;
-  margin-bottom: 22px;
-}
-.agente-cabecera h1 { text-wrap: balance; }
-.agente-cabecera p { max-width: 48ch; margin-top: 10px; color: var(--secundario); }
 .agente-corrida {
-  display: grid; gap: 2px; padding-left: 12px; border-left: 2px solid #8c774c;
-  font-size: .8rem; color: var(--secundario); overflow-wrap: anywhere;
+  display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; margin-bottom: 10px;
+  font-size: .88rem; color: var(--secundario); overflow-wrap: anywhere;
 }
 .agente-corrida span:first-child { color: var(--texto); font-weight: 600; }
-.agente-nueva { justify-self: start; min-height: 36px; margin-top: 4px; }
-.agente-etapas {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
-  list-style: none; margin: 0 0 24px; padding: 0;
-}
-.agente-etapas li {
-  min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 14px;
-  border: 1px solid var(--borde); border-radius: 6px; background: var(--panel);
-}
-.agente-etapas svg { color: var(--acento); margin-top: 1px; }
-.agente-etapas strong { display: block; font-size: .86rem; }
-.agente-etapas p { margin-top: 3px; color: var(--secundario); font-size: .79rem; }
-.agente-espacio {
-  display: grid; grid-template-columns: minmax(218px, .72fr) minmax(0, 2fr);
-  align-items: start; gap: 16px;
-}
-.agente-lista h2 { padding: 13px 14px 9px; font-size: .88rem; }
-.agente-flujos { padding: 0 6px 6px; }
-.agente-flujos a {
-  display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; align-items: center; gap: 9px;
-  min-height: 44px; padding: 6px 8px; border: 1px solid transparent; border-radius: 5px;
-  text-decoration: none; color: var(--secundario); font-size: .83rem;
-}
-.agente-flujos a:hover { background: var(--relieve); color: var(--texto); }
-.agente-flujos a[aria-current] { background: #302b21; border-color: #8c774c; color: var(--acento); }
-.agente-total { font-family: var(--mono); color: inherit; }
-.agente-flujos-compacto { display: none; padding: 0 12px 12px; }
+.agente-corrida button { margin-left: auto; }
+.agente-aviso { margin-top: 16px; font-size: .9rem; }
+.agente-aviso { color: var(--secundario); }
+.vista-agentes a { text-decoration: none; }
 .agente-flujo { overflow-wrap: anywhere; }
 .agente-flujo > header, .agente-flujo-cuerpo { padding: 17px clamp(14px, 2.2vw, 24px); }
 .agente-flujo > header { border-bottom: 1px solid var(--borde); }
 .agente-flujo h2 { font: 600 2rem/1.08 "Barlow Condensed", "Inter Variable", sans-serif; }
 .agente-flujo > header p { margin-top: 6px; color: var(--secundario); font-size: .88rem; }
-.agente-responsable { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 16px; }
+.agente-operacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.agente-responsable { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
 .agente-responsable dt { font-size: .75rem; color: var(--muted); }
 .agente-responsable dd { margin: 1px 0 0; font-size: .85rem; font-weight: 600; }
-.agente-campo { display: block; margin-bottom: 5px; font-size: .84rem; font-weight: 600; }
-.vista-agentes select {
-  width: 100%; min-width: 0; min-height: 44px; padding: 7px 8px;
-  border: 1px solid var(--borde-control); border-radius: 5px; background: var(--fondo);
-  color: var(--texto); font-size: .85rem; text-overflow: ellipsis;
+.agente-seleccion { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 16px; }
+.agente-seleccion h3 { font-size: 1.12rem; }
+.agente-seleccion p { color: var(--secundario); font-size: .9rem; }
+#lista-hechos { margin-bottom: 20px; background: var(--fondo); padding: 12px; border-radius: 6px; }
+.agente-filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.agente-filtros button, .agente-lista button {
+  min-height: 40px; border: 1px solid var(--borde); border-radius: 5px; background: var(--panel); font-size: .84rem; padding: 7px 10px;
 }
-.agente-caso-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.agente-caso-compacto { display: none; }
-.agente-resultado { margin-top: 16px; }
+.agente-filtros button[aria-pressed="true"], .agente-lista button[aria-current] { color: var(--acento); border-color: currentColor; }
+.agente-lista { padding: 3px; list-style: none; margin: 6px 0 0; max-height: min(40vh, 21rem); overflow: auto; }
+.agente-lista button { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  width: 100%; background: transparent; text-align: left; border-color: transparent; border-bottom-color: var(--borde); }
+.agente-lista button:focus-visible { outline-offset: -2px; }
+.agente-lista time { color: var(--secundario); }
+.agente-lista button:hover, .agente-filtros button:enabled:hover { background: var(--relieve); }
+.agente-alcance, .agente-prioridad { font-size: .83rem; color: var(--secundario); line-height: 1.5; }
+.agente-prioridad { margin: 12px 0; padding: 12px; border-left: 3px solid var(--acento); background: var(--relieve); }
+.agente-caso-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.agente-resultado { margin-top: 16px; scroll-margin-top: 24px; }
 .agente-respuesta {
   padding: 14px; border: 1px solid #655538; border-left: 3px solid var(--acento); border-radius: 6px; background: #29261e;
 }
@@ -100,20 +81,10 @@
 .agente-error { margin-top: 12px; border-color: #8a5949; color: #ffbea8; }
 .agente-error .boton, .agente-vacio .boton { margin-top: 8px; }
 
-@media (max-width: 700px) {
-  .agente-espacio { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .agente-flujos { display: none; }
-  .agente-flujos-compacto { display: block; }
-  .agente-cabecera { align-items: flex-start; }
-}
-@media (max-width: 480px) {
-  .agente-cabecera { flex-direction: column; margin-bottom: 14px; }
-  .agente-corrida { display: flex; flex-wrap: wrap; gap: 2px 8px; }
-  .agente-corrida .agente-nueva { margin-top: 0; }
-  .agente-etapas { gap: 6px; margin-bottom: 14px; }
-  .agente-etapas li { align-items: center; padding: 7px; }
-  .agente-etapas svg { display: none; }
-  .agente-etapas strong { font-size: .75rem; line-height: 1.25; }
-  .agente-etapas p { display: none; }
-  .agente-caso-compacto { display: block; margin-top: 7px; color: var(--secundario); font-size: .8rem; }
+@media (max-width: 600px) {
+  .agente-corrida { gap: 0 12px; }
+  .agente-corrida button { margin-left: 0; }
+  .agente-flujo h2 { font-size: 1.65rem; }
+  .agente-responsable > div { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .agente-caso-acciones .boton { white-space: normal; }
 }

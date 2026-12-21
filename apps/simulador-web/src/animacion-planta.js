@@ -46,7 +46,6 @@ function posarOperario({ piernas, rodillas, brazos, codos }, distancia, amplitud
 
 function alcanzarCaja({ actor, torso, brazos, codos }, altura, distancia, contacto) {
   if (!contacto) return;
-  // Ubica las manos en los costados de la caja con las longitudes reales de brazo y antebrazo.
   const brazo = .18;
   const antebrazo = .15;
   const alturaHombro = torso.position.y + brazos[0].position.y;
@@ -79,7 +78,6 @@ function traspasar(operario, paquete, origen, destino, fase, movimiento, despeja
   const { avance, elevacion, operario: posicion, recorrido, contacto, paso } = poseTraspaso(fase);
   const ancho = destino.x - origen.x;
   const fondo = destino.z - origen.z;
-  // En el muelle se retrocede entre las puertas abiertas antes de desplazarse hacia la mesa.
   const largo = despejarMuelle ? Math.abs(ancho) + Math.abs(fondo) : Math.hypot(ancho, fondo);
   const lateral = despejarMuelle ? suavizar(.44, .56, posicion)
     : Math.abs(ancho * Math.cos(origen.angulo) - fondo * Math.sin(origen.angulo)) / largo;

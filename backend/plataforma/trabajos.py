@@ -3,6 +3,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from contratos.paquete import DecisionHumana
+from contratos.alerta import EstadoAlerta
 
 log=logging.getLogger(__name__)
 
@@ -15,7 +16,18 @@ def procesar_uno(almacen,orquestador):
                      (t['estado']=='ejecutando' and datetime.fromisoformat(t['lease_hasta'])<ahora))),None)
         if trabajo is None: return False
         if trabajo['intentos']>=3:
-            trabajo['estado']='error'; almacen.registrar('trabajo_agotado',trabajo['alert_id'],{'id':trabajo['id']})
+            aid = trabajo['alert_id']
+            alerta = almacen.alertas[aid]
+            if ((trabajo['tipo'] == 'analizar' and alerta.estado == 'propuesta') or
+                    (trabajo['tipo'] == 'reanudar' and alerta.estado == 'ejecutada')):
+                trabajo['estado'] = 'completado'
+                return True
+            trabajo['estado'] = 'error'
+            almacen.registrar('trabajo_agotado', aid, {'id': trabajo['id'], 'tipo': trabajo['tipo']})
+            if ((trabajo['tipo'] == 'analizar' and alerta.estado == 'en_analisis') or
+                    (trabajo['tipo'] == 'reanudar' and alerta.estado == 'aprobada')):
+                almacen.hilos.pop(aid, None)
+                almacen.cambiar_estado(aid, EstadoAlerta.error, 'trabajos')
             return True
         trabajo['estado']='ejecutando'; trabajo['intentos']+=1
         trabajo['lease_hasta']=(ahora+timedelta(minutes=15)).isoformat()

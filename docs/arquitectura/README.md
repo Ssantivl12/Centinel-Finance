@@ -9,7 +9,7 @@ Documentos de esta sección:
 | [Datos y corte](datos-y-corte.md) | De dónde salen los datos, qué fecha se considera «hoy» y qué significa cada cifra |
 | [Agentes y decisiones](agentes-y-decisiones.md) | Cómo se investiga una alerta, cómo se verifica y cómo se aprueba y ejecuta |
 | [Agentes sobre la simulación](agentes-simulacion.md) | Cómo se investiga una corrida por adaptador, se comprueba la evidencia y se mide el aporte de las consultas |
-| [Plataforma](plataforma.md) | Cómo funcionan la API, el estado, la persistencia, la cola y los eventos en vivo |
+| [Plataforma](README.md#capas-y-código) | Cómo funcionan la API, el estado, la persistencia, la cola y los eventos en vivo |
 | [IA y consumo](ia-y-consumo.md) | Qué modelos se usan, para qué, y cómo se registra su costo |
 | [Roles y autoridad](roles-y-autoridad.md) | Quién puede aprobar qué y qué límites tiene esa autoridad |
 | [Contratos y API](contratos-y-api.md) | Endpoints, estados, errores y eventos |
@@ -36,7 +36,7 @@ flowchart TD
     A --> E[Evidencia: consultas registradas]
     E --> G[Analista, verificador y Estratega]
     MEM[Memoria de decisiones] --> G
-    G --> D[Decisor JEV o respaldo Claude]
+    G --> D[Decisor JEV o modelo configurado]
     D --> H{Decisión humana}
     H -->|aprobar| X[Ejecutor: tareas y borradores]
     H -->|editar| G2[Nueva versión de la propuesta]
@@ -64,8 +64,8 @@ flowchart TD
 | Memoria de decisiones | `backend/agentes/memoria.py` | Precedentes de la gerencia en casos parecidos, para el Analista y el Estratega |
 | Ejecución | `backend/agentes/ejecutor.py` | Tareas y borradores idempotentes; no escribe en sistemas externos |
 | Asistente | `backend/agentes/asistente.py`, `chat.py` | Chat con herramientas de solo lectura y verificación de cifras |
-| Informe al gerente | `backend/agentes/informe.py` | Informe de ventas bajo costo, con plantilla y redacción opcional de Claude |
-| Modelos de lenguaje | `backend/agentes/modelos.py`, `jev.py` | Clientes de Claude y JEV, salida estructurada, reintentos y costo |
+| Informe al gerente | `backend/agentes/informe.py` | Informe de ventas bajo costo, con plantilla y redacción opcional de GPT o Claude |
+| Modelos de lenguaje | `backend/agentes/modelos.py`, `gpt.py`, `jev.py` | Clientes de GPT, Claude y JEV, salida estructurada, reintentos y costo |
 | Políticas | `backend/conocimiento/`, `knowledge/` | Catálogo JSONL por módulo y vigencia; embeddings locales y pgvector |
 | Pricing | `backend/pricing/` | CatBoost global, curva de demanda y optimizador con margen mínimo |
 | Inventario | `backend/inventario/` | LightGBM global, validación temporal y plan mensual |

@@ -6,7 +6,7 @@ La [vista de planta en React](../apps/simulador-web/README.md) permite reproduci
 
 En **Escenarios**, la vista web busca momentos en el mismo flujo que usa la reproducción. La API obtiene los hechos con el enrutador en vía directa o con el lector de lotes. La escena y los enlaces a evidencia se reconstruyen por disponibilidad.
 
-En **Agentes**, Centinel investiga los casos de esa reproducción mediante un adaptador de solo lectura. [Arquitectura, evaluación y modos de operación](../docs/arquitectura/agentes-simulacion.md)
+En **Escenarios → Investigar**, Centinel analiza los casos de esa reproducción mediante un adaptador de solo lectura. **Decidir** compara las alternativas de una señal compatible sin modificar la reproducción. [Arquitectura, evaluación y modos de operación](../docs/arquitectura/agentes-simulacion.md)
 
 ## Ejecutar una semana
 

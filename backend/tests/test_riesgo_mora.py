@@ -29,13 +29,12 @@ def _filas(semilla: int = 1) -> list[tuple]:
 
 
 def test_variables_solo_usan_lo_que_se_sabia_ese_dia():
-    # Factura emitida el día 0, vence el 30 y se paga el 50: el día 40 sigue abierta y vencida hace 10 días.
     h = Historial(plazo=30, cupo=1_000_000, emision=np.array([0.0]), vencimiento=np.array([30.0]),
                   pago=np.array([50.0]), valor=np.array([500_000.0]))
     antes, despues = variables(h, np.array([40.0, 60.0]))
-    assert antes[0] == 0  # el pago del día 50 todavía no existe
-    assert antes[3] == 50 and antes[5] == 10  # 50% del cupo vencido; 10 días de vencida
-    assert despues[0] == 20 and despues[4] == 0  # pagada con 20 días de retraso; nada abierto
+    assert antes[0] == 0
+    assert antes[3] == 50 and antes[5] == 10
+    assert despues[0] == 20 and despues[4] == 0
 
 
 def test_el_cliente_que_se_deteriora_queda_primero():

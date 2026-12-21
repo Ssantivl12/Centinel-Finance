@@ -1,6 +1,6 @@
 # Material original del Hackatón By Paseo
 
-> Transcripción de la presentación entregada con el reto. Se conserva como fuente original: sus requisitos, ejemplos, arquitectura sugerida y agenda no describen necesariamente funciones implementadas. Contexto revisado el 2026-10-03. Para el producto actual, consulta [docs](docs/README.md) y [estado y pendientes](docs/estado-y-pendientes.md). Los diagramas y cifras del cuerpo pertenecen al material de origen.
+> Transcripción de la presentación entregada con el reto. Se conserva como fuente original: sus requisitos, ejemplos, arquitectura sugerida y agenda no describen necesariamente funciones implementadas. Contexto revisado el 2026-10-03. Para el producto actual, consulta [docs](../README.md) y [estado y pendientes](../estado-y-pendientes.md). Los diagramas y cifras del cuerpo pertenecen al material de origen.
 
 ---
 

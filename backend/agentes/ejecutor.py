@@ -74,10 +74,10 @@ def _artefactos(alerta: Alerta, alternativa: Alternativa, parametros: dict[str, 
 def ejecutar(almacen: Almacen, alerta: Alerta, alternativa: Alternativa, parametros: dict[str, Any],
              consultas: dict[str, ConsultaRegistrada]) -> dict[str, Any]:
     clave = f"{alerta.alert_id}:{alternativa.accion_id}"
-    if alternativa.pasos:
-        paquete=almacen.paquetes[alerta.alert_id]
-        clave=f'{clave}:v{paquete.version_paquete}'
-    if clave in almacen.sandbox:  # idempotente por alerta y acción
+    paquete = almacen.paquetes.get(alerta.alert_id)
+    if paquete and (alternativa.pasos or paquete.version_paquete > 1):
+        clave = f'{clave}:v{paquete.version_paquete}'
+    if clave in almacen.sandbox:
         return almacen.sandbox[clave]
     artefactos = _artefactos(alerta, alternativa, parametros, consultas)
     for i, artefacto in enumerate(artefactos):
@@ -86,7 +86,7 @@ def ejecutar(almacen: Almacen, alerta: Alerta, alternativa: Alternativa, paramet
         artefacto.setdefault('responsable', alternativa.responsable)
         artefacto.setdefault('depende_de', [artefactos[i-1]['paso_id']] if i else [])
     resultado = {"clave": clave, "accion_id": alternativa.accion_id, 'alert_id':alerta.alert_id,
-                 'fecha_simulada':str(almacen.fecha_simulada),  # desde aquí cuenta la verificación de resultado
+                 'fecha_simulada':str(almacen.fecha_simulada),
                  'version_paquete':almacen.paquetes[alerta.alert_id].version_paquete if alerta.alert_id in almacen.paquetes else None,
                  "artefactos": artefactos,
                  "ejecutado_en": datetime.now(timezone.utc).isoformat()}

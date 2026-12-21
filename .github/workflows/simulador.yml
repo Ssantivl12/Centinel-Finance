@@ -6,6 +6,9 @@ on:
       - 'simulacion_operativa/**'
       - 'apps/simulador-web/**'
       - 'package*.json'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'compose.demo.yml'
       - '.github/workflows/simulador.yml'
   workflow_dispatch:
 
@@ -29,6 +32,13 @@ jobs:
       - run: python3 -m agentes_simulacion.evaluacion > evaluacion-agentes.json
       - run: npm run test:simulador
       - run: npm run build:simulador
+      - name: Comprobar la demo en Docker sin kit ni credenciales
+        run: |
+          docker compose -f compose.demo.yml up --build --wait --wait-timeout 90
+          curl --fail --silent --show-error http://127.0.0.1:8010/ > /dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8010/api/agentes/guia > /dev/null
+      - if: always()
+        run: docker compose -f compose.demo.yml down
       - name: Empaquetar una versión para staging
         run: tar --exclude='__pycache__' --exclude='pruebas' -czf simulador-centinel.tar.gz agentes_simulacion simulacion_operativa apps/simulador-web/dist
       - uses: actions/upload-artifact@v6

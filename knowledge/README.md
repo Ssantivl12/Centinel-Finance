@@ -101,7 +101,7 @@ uv run --env-file ../.env python -m herramientas.politicas buscar --modulo mora 
 
 Tras preparar el índice, `POLITICAS_BUSQUEDA=pgvector` activa la recuperación del grafo. La API solo carga el modelo descargado desde `POLITICAS_MODELO_CACHE` y no lo descarga al atender peticiones. Compose fija esa caché en `/app/artifacts/politicas/modelo`, dentro del montaje de artefactos. Perfil incompatible, índice vacío o catálogo cambiado causan error explícito; reindexa tras editar políticas.
 
-La recuperación prioriza fragmentos relevantes pero conserva todas las reglas del escenario. El mapeo actual cubre churn, mora creciente, descuentos, margen, precio fuera de lista y quiebre. **Faltan los tipos financieros `cartera_vencida`, `sobrecupo` y `concentracion_cartera`**: para un recorrido que los incluya utiliza `catalogo` hasta completar ese mapeo. La implementación dispone de pruebas de embeddings/índice y pruebas optativas `db`; su existencia no acredita una ejecución real en este checkout.
+La recuperación prioriza fragmentos relevantes pero conserva todas las reglas del escenario. El [registro de escenarios](../backend/agentes/escenarios.py) indica qué módulo consultar mediante `modulo_politicas`. Las cuatro alertas financieras (`mora_creciente`, `cartera_vencida`, `sobrecupo` y `concentracion_cartera`) usan `mora`. El modo `catalogo` permite trabajar sin el índice vectorial. La implementación dispone de pruebas de embeddings/índice y pruebas optativas `db`; su existencia no acredita una ejecución real en este checkout.
 
 ## Ejecución local y Docker
 

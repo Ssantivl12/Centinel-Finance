@@ -1,21 +1,32 @@
-import React, { useEffect, useRef } from "react";
-import { rutaAgentes } from "./agentes.jsx";
+import React from "react";
 import {
-  ArrowLeft, ArrowRight, Boxes, CheckCircle2, Crosshair, GitBranch, ReceiptText, Route, Tag,
+  ArrowLeft, ArrowRight, Store, Boxes, CheckCircle2, Crosshair, GitBranch, ReceiptText, Route, Tag,
   TrendingDown, TriangleAlert, UserRoundMinus, Wallet,
 } from "lucide-react";
 import { dia, hora } from "./reproduccion.js";
 import "./escenarios.css";
 
 export const RUTA_ESCENARIOS = "/?vista=escenarios";
-const rutaCaso = (id) => `${RUTA_ESCENARIOS}#caso-${id}`;
+export const rutaCaso = (id, params = {}) => {
+  const consulta = new URLSearchParams({ vista: "escenarios", ...params });
+  return `/?${consulta}#caso-${id}`;
+};
 
-const CASOS = [
+export const rutaArquitectura = (flujo) => {
+  const params = new URLSearchParams({ vista: "evaluacion", seccion: "tecnologia" });
+  if (Object.hasOwn(TITULOS, flujo)) params.set("flujo", flujo);
+  return "/?" + params;
+};
+
+export const CASOS = [
   {
     id: "fuga",
-    titulo: "Fuga de clientes (churn)",
+    titulo: "Fuga de clientes",
     icono: UserRoundMinus,
-    resumen: "Un comprador habitual deja de hacer pedidos. La pausa puede coincidir con problemas de pago, stock o entrega.",
+    resumen: "Un cliente habitual deja de hacer pedidos.",
+    analisis: "Centinel consulta la deuda y, si hace falta, el inventario. El motivo de la pausa queda abierto.",
+    accion: "Comercial elige entre esperar o contactar al cliente.",
+    resultado: "¿Se confirmó una necesidad en siete días?",
     causa: "Las compras se frenan frente al ritmo habitual. En el ejemplo guiado, se abre un caso cuando un cliente que compraba cada semana llega a 22 días sin comprar.",
     pista: "En Planta, compara las fechas de los pedidos en Comercial. Para investigar, cruza Cartera, Bodega y Despacho para el mismo cliente, producto y período. Contrasta las pistas con lo que cuente el cliente.",
     ejemplo: "Ferretería Norte deja de comprar y, al contactarla, pide 20 unidades para una fecha concreta. Cartera confirma que tiene 44 días de mora, así que la oferta debe ser de contado. Aunque el cliente acepte, Comercial necesita stock disponible y una ruta viable para comprometer la entrega.",
@@ -38,7 +49,10 @@ const CASOS = [
     id: "margen",
     titulo: "Erosión del margen",
     icono: TrendingDown,
-    resumen: "Sube el costo de un producto, pero el precio de venta tarda en cambiar y deja menos ganancia.",
+    resumen: "Sube el costo de un producto y el precio sigue igual.",
+    analisis: "Centinel calcula cuánto queda de la venta después de cubrir el costo.",
+    accion: "Comercial y Gerencia prueban otro precio o mantienen el actual.",
+    resultado: "¿La próxima venta alcanza un margen del 20 %?",
     causa: "El proveedor sube el costo y la lista de precios tarda en actualizarse. Las ventas que se facturan en ese intervalo pueden dejar menos ganancia.",
     pista: "Cruza el cambio de costo y la actualización de lista en Comercial con las facturas de Cartera. Compara costo y precio después del descuento para el mismo producto.",
     ejemplo: "Un producto se vende a 100.000 COP antes de impuestos. Si su costo sube de 80.000 a 95.000 COP, la ganancia baja de 20.000 a 5.000 COP por unidad. Con un descuento del 10 %, esa misma venta deja una pérdida de 5.000 COP.",
@@ -52,9 +66,12 @@ const CASOS = [
   },
   {
     id: "mora",
-    titulo: "Mora creciente",
+    titulo: "Mora y cartera",
     icono: Wallet,
-    resumen: "Una factura vencida puede cambiar cómo se confirma o despacha el siguiente pedido del cliente.",
+    resumen: "Vence una factura y queda saldo por cobrar.",
+    analisis: "Centinel revisa el saldo y distingue un aviso de pago de un abono verificado.",
+    accion: "Cartera elige entre verificar el pago ahora o al cierre.",
+    resultado: "¿Se verificó el abono en las primeras ocho horas?",
     causa: "Un cliente demora el pago. Desde el día 31, la mora impide confirmar nuevos pedidos a crédito. Al llegar al día 61 puede aplicarse un bloqueo de despacho.",
     pista: "En Cartera, sigue el vencimiento, los cambios de tramo y la verificación del pago. En Despacho, revisa si hubo una salida pendiente por bloqueo.",
     ejemplo: "Un cliente prepara un pedido a crédito cuando su factura lleva 30 días vencida. Intenta confirmarlo al día siguiente y ya aplica la condición de contado. Si el cliente dice que pagó, Cartera debe verificar el pago antes de que se pueda reevaluar el saldo.",
@@ -70,7 +87,10 @@ const CASOS = [
     id: "stock",
     titulo: "Quiebre de stock",
     icono: Boxes,
-    resumen: "La reposición llega incompleta y el pedido corre el riesgo de perder su fecha de entrega.",
+    resumen: "El proveedor entrega solo parte del pedido.",
+    analisis: "Centinel identifica qué producto falta, en qué bodega y cuántas unidades quedan por recibir.",
+    accion: "Compras puede esperar o pedir a Gerencia que autorice un envío urgente.",
+    resultado: "¿Llegaron las unidades en 24 horas? ¿Cuánto costó el envío?",
     causa: "Baja el inventario y el proveedor entrega solo parte de la reposición. Si las unidades disponibles en esa bodega no alcanzan, el pedido sigue pendiente y puede vencer.",
     pista: "En Bodega, cruza las unidades recibidas y pendientes con los pedidos que esperan stock. En Despacho, compara la ventana solicitada con la entrega real.",
     ejemplo: "El cliente pide 20 unidades. Hay 12 disponibles en la bodega que despacha y 8 en otra. Si el traslado de esas 8 llega después del cierre de la ruta, se necesita otra forma de abastecer el pedido o acordar una fecha nueva.",
@@ -86,7 +106,10 @@ const CASOS = [
     id: "descuentos",
     titulo: "Descuentos fuera de política",
     icono: Tag,
-    resumen: "Una oferta sale sin el control requerido y el descuento puede terminar aplicado en la factura.",
+    resumen: "El cliente recibe una oferta con un descuento excesivo.",
+    analisis: "Centinel compara el descuento con los límites del segmento del cliente.",
+    accion: "Supervisión Comercial decide si retira, corrige o revisa la oferta.",
+    resultado: "¿El cliente aceptó una oferta dentro de los límites?",
     causa: "Un canal externo envía una cotización con un descuento por encima del máximo permitido y sin autorización. Si el cliente la acepta y el pedido avanza, el exceso puede llegar a la factura.",
     pista: "En Comercial, busca «Cotización fuera de revisión» y comprueba el descuento, la autorización y la aceptación. Luego busca la factura vinculada en Cartera.",
     ejemplo: "Para un cliente minorista, un 11 % de descuento requiere revisión y un 14 % supera el tope especial del 13 %. Si el 14 % se envía por un canal externo, el envío queda registrado incluso si el cliente deja vencer la cotización.",
@@ -102,7 +125,10 @@ const CASOS = [
     id: "bajo-costo",
     titulo: "Venta bajo costo",
     icono: ReceiptText,
-    resumen: "El importe facturado después del descuento queda por debajo de lo que costaron las unidades vendidas.",
+    resumen: "Una venta facturada deja una pérdida.",
+    analisis: "Centinel contrasta el importe después del descuento con el costo de las unidades.",
+    accion: "Gerencia decide cuándo revisar la pérdida. La factura se conserva.",
+    resultado: "¿Se registró la revisión en las primeras dos horas?",
     causa: "Un precio desactualizado del canal web puede quedar por debajo del costo del producto. Si se factura, el importe neto de la venta no cubre el costo de las unidades vendidas.",
     pista: "En Cartera, busca «Venta bajo costo». Cruza el precio ofrecido en Comercial, el descuento aplicado y el costo registrado en la factura.",
     ejemplo: "La web ofrece a 90.000 COP un producto cuya lista vigente es de 105.000 COP. Si el costo al facturar es de 95.000 COP, la venta pierde 5.000 COP por unidad incluso antes de aplicar un descuento.",
@@ -116,7 +142,7 @@ const CASOS = [
   },
 ];
 
-const TITULOS = Object.fromEntries(CASOS.map(({ id, titulo }) => [id, titulo]));
+export const TITULOS = Object.fromEntries(CASOS.map(({ id, titulo }) => [id, titulo]));
 
 function EnlaceCaso({ caso, navegar }) {
   return <a className="guia-enlace-caso" href={rutaCaso(caso)} onClick={navegar}>
@@ -136,56 +162,52 @@ function Recorrido({ titulo, Icono, variante, pasos }) {
   </div>;
 }
 
-function Ramas({ pregunta, rutas, navegar }) {
+function Ramas({ pregunta, rutas }) {
   return <div className="ramas">
     <h3 className="ramas-decision"><GitBranch size={17} aria-hidden="true" />{pregunta}</h3>
     <ul className="ramas-resultados" role="list">
-      {rutas.map(({ titulo, texto, caso }) => <li key={titulo}>
+      {rutas.map(({ titulo, texto }) => <li key={titulo}>
         <h4>{titulo}</h4>
         <p>{texto}</p>
-        {caso && <EnlaceCaso caso={caso} navegar={navegar} />}
       </li>)}
     </ul>
   </div>;
 }
 
-function Catalogo({ tituloRef, navegar }) {
+export const rutaAgentes = (flujo, params = {}) => "/?" + new URLSearchParams({ vista: "agentes", flujo, ...params });
+export const rutaDecision = (flujo, params = {}) => "/?" + new URLSearchParams({ vista: "decisiones", flujo, ...params });
+
+function Catalogo({ navegar }) {
   return <>
     <header className="guia-cabecera">
-      <p className="empresa">Distribuidora Andina</p>
-      <h1 id="titulo-escenarios" ref={tituloRef} tabIndex={-1}>Escenarios de la operación</h1>
-      <p>Elige un escenario para comparar el flujo normal con el problema, ver cómo se conecta con otros casos y saber qué buscar en Planta.</p>
+      <p className="empresa">Distribuidora Andina · Datos sintéticos</p>
+      <h1>Escenarios</h1>
+      <p>Elige un problema, revisa los hechos y compara dos formas de actuar.</p>
     </header>
-
+    <a className="guia-inicio" href={rutaDecision("guia")} onClick={navegar}>
+      <Store size={30} aria-hidden="true" />
+      <div><strong>Caso guiado · Ferretería Norte</strong>
+        <p>Un cliente habitual lleva 22 días sin comprar. Decide cómo contactarlo y qué puedes prometerle.</p></div>
+      <span>Empezar <ArrowRight size={17} aria-hidden="true" /></span>
+    </a>
+    <h2 className="guia-subtitulo">Problemas de la operación</h2>
     <ul className="guia-catalogo" role="list">
-      {CASOS.map(({ id, titulo, resumen, icono: Icono }) => <li key={id}>
+      {CASOS.map(({ id, titulo, resumen, accion, icono: Icono }) => <li key={id}>
         <a className="panel guia-tarjeta" href={rutaCaso(id)} onClick={navegar}
           aria-labelledby={`tarjeta-titulo-${id}`} aria-describedby={`tarjeta-resumen-${id}`}>
-          <span className="guia-icono"><Icono size={22} strokeWidth={1.7} aria-hidden="true" /></span>
-          <h2 id={`tarjeta-titulo-${id}`}>{titulo}</h2>
-          <p id={`tarjeta-resumen-${id}`}>{resumen}</p>
-          <span className="guia-accion">Ver escenario <ArrowRight size={16} aria-hidden="true" /></span>
+          <span className="guia-icono"><Icono size={21} strokeWidth={1.7} aria-hidden="true" /></span>
+          <h3 id={`tarjeta-titulo-${id}`}>{titulo}</h3>
+          <p id={`tarjeta-resumen-${id}`}>{resumen} {accion}</p>
+          <ArrowRight className="guia-accion" size={17} aria-hidden="true" />
         </a>
       </li>)}
     </ul>
-
-    <section className="panel guia-perfiles" aria-labelledby="titulo-perfiles">
-      <div>
-        <h2 id="titulo-perfiles">Perfiles de corrida</h2>
-        <p>Elige el perfil en <strong>Nueva corrida</strong>.</p>
-      </div>
-      <dl>
-        <div><dt>Semana habitual</dt><dd>Los pedidos llegan al ritmo ordinario, con las variaciones y demoras propias de la operación.</dd></div>
-        <div><dt>Semana de campaña</dt><dd>Durante la campaña llegan más pedidos, algunos con más unidades, y los traslados pueden demorar más.</dd></div>
-      </dl>
-      <p className="guia-configuracion">Desactiva <strong>Incidentes operativos</strong> para comparar con las variaciones normales de cada perfil. Si los activas, los casos pueden coincidir o seguir abiertos al terminar la corrida.</p>
-    </section>
   </>;
 }
 
 function Momentos({ momentos, cargando, fallo, verMomento, abrirDetalle }) {
   return <section className="panel guia-momentos" aria-labelledby="guia-titulo-momentos">
-    <h2 id="guia-titulo-momentos">Momentos de la corrida</h2>
+    <h2 id="guia-titulo-momentos">Otros momentos de la corrida</h2>
     {momentos.length > 0 ? <ol className="guia-momentos-lista">
       {momentos.map((momento, indice) => {
         const titulo = `titulo-momento-${indice}`;
@@ -205,63 +227,66 @@ function Momentos({ momentos, cargando, fallo, verMomento, abrirDetalle }) {
   </section>;
 }
 
-function DetalleCaso({ caso, tituloRef, navegar, reproduccion }) {
-  const { titulo, icono: Icono, causa, normal, problema, decision, rutas, seguimiento, pista, ejemplo } = caso;
-  return <article className="guia-detalle" aria-labelledby="titulo-escenarios">
-    <header className="guia-cabecera">
+export function Escenarios({ navegar }) {
+  return <main id="contenido-escenarios" className="guia-escenarios" tabIndex={-1}>
+    <Catalogo navegar={navegar} />
+  </main>;
+}
+
+export function Escenario({ flujo, navegar, momentos, cargando, fallo, verMomento, abrirDetalle, children }) {
+  const caso = CASOS.find(c => c.id === flujo);
+  const { icono: Icono, causa, normal, problema, decision, rutas, seguimiento, pista, ejemplo } = caso;
+  const relacionados = new Set([...rutas.map(r => r.caso).filter(Boolean), ...(seguimiento?.casos || [])]);
+  return <main id="contenido-escenarios" className="guia-escenarios" tabIndex={-1}>
+    <header className="caso-cabecera">
       <a className="guia-volver" href={RUTA_ESCENARIOS} onClick={navegar}>
         <ArrowLeft size={16} aria-hidden="true" /> Todos los escenarios
       </a>
       <div className="guia-titulo-detalle">
-        <span className="guia-icono"><Icono size={25} strokeWidth={1.7} aria-hidden="true" /></span>
-        <h1 id="titulo-escenarios" ref={tituloRef} tabIndex={-1}>{titulo}</h1>
+        <span className="guia-icono"><Icono size={23} aria-hidden="true" /></span>
+        <h1>{caso.titulo}</h1>
       </div>
-      <p>{causa}</p>
-      <a className="boton secundario guia-ir-agentes" href={rutaAgentes(caso.id)} onClick={navegar}>
-        Investigar con Centinel
-      </a>
+      <p className="caso-intro">{causa}</p>
+      <div className="guia-accesos">
+        <button type="button" className="boton primario" onClick={() => {
+          const destino = document.getElementById("contenido-agentes");
+          destino.focus({ preventScroll: true });
+          destino.scrollIntoView();
+        }}>Ver el hecho seleccionado <ArrowRight size={15} aria-hidden="true" /></button>
+        <a className="guia-enlace-caso" href={rutaArquitectura(flujo)} onClick={navegar}>Cómo lo analiza Centinel</a>
+      </div>
     </header>
-
-    <Momentos {...reproduccion} />
-
     <section className="panel guia-diagramas" aria-labelledby="guia-titulo-recorrido">
-      <h2 id="guia-titulo-recorrido">Recorrido del caso</h2>
+      <h2 id="guia-titulo-recorrido">Cómo cambia la operación</h2>
       <div className="guia-comparacion">
         <Recorrido titulo="Flujo normal" Icono={CheckCircle2} variante="normal" pasos={normal} />
         <Recorrido titulo="Con problema" Icono={TriangleAlert} variante="problema" pasos={problema} />
       </div>
-      <Ramas pregunta={decision} rutas={rutas} navegar={navegar} />
+      <Ramas pregunta={decision} rutas={rutas} />
       {seguimiento && <div className="guia-seguimiento">
         <Recorrido titulo={seguimiento.titulo} Icono={Route} variante="seguimiento" pasos={seguimiento.pasos} />
         <p>{seguimiento.nota}</p>
-        <div className="guia-enlaces">{seguimiento.casos.map((caso) => <EnlaceCaso key={caso} caso={caso} navegar={navegar} />)}</div>
       </div>}
     </section>
-
-    <div className="guia-contexto">
-      <section className="panel" aria-labelledby="guia-titulo-ejemplo">
-        <h2 id="guia-titulo-ejemplo">Ejemplo</h2>
-        <p>{ejemplo}</p>
-      </section>
-      <section className="panel" aria-labelledby="guia-titulo-pista">
-        <h2 id="guia-titulo-pista">Qué observar en Planta</h2>
-        <p>{pista}</p>
-      </section>
-    </div>
-  </article>;
-}
-
-export function Escenarios({ casoActivo, navegar, momentos, cargando, fallo, verMomento, abrirDetalle }) {
-  const caso = CASOS.find(({ id }) => id === casoActivo);
-  const tituloRef = useRef(null);
-
-  useEffect(() => {
-    tituloRef.current.focus({ preventScroll: true });
-  }, [caso]);
-
-  return <main id="contenido-escenarios" className="guia-escenarios" aria-labelledby="titulo-escenarios" tabIndex={-1}>
-    {caso ? <DetalleCaso caso={caso} tituloRef={tituloRef} navegar={navegar}
-      reproduccion={{ momentos: momentos[caso.id] ?? [], cargando, fallo, verMomento, abrirDetalle }} />
-      : <Catalogo tituloRef={tituloRef} navegar={navegar} />}
+    {children}
+    <aside className="guia-referencias" aria-label="Material de consulta">
+      <div className="guia-contexto">
+        <section>
+          <h2>Ejemplo ilustrativo</h2>
+          <p>{ejemplo}</p>
+        </section>
+        <section>
+          <h2>Qué observar en Planta</h2>
+          <p>{pista}</p>
+        </section>
+      </div>
+      <Momentos momentos={momentos[flujo] ?? []} cargando={cargando} fallo={fallo}
+        verMomento={verMomento} abrirDetalle={abrirDetalle} />
+      <h2>Para seguir explorando</h2>
+      <div className="guia-enlaces">
+        {[...relacionados].map(id => <EnlaceCaso key={id} caso={id} navegar={navegar} />)}
+        {flujo === "fuga" && <a className="guia-enlace-caso" href={rutaDecision("guia")} onClick={navegar}>Caso guiado de Ferretería Norte</a>}
+      </div>
+    </aside>
   </main>;
 }

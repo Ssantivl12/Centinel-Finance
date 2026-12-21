@@ -11,7 +11,6 @@ from contratos.pricing import (ConfianzaPricing, CurvaDemanda, EscenarioPrecio, 
 from pricing.datos import DatosInsuficientes, contexto_futuro, precio_vigente
 from conocimiento.catalogo import PoliticaInvalida, margen_minimo as margen_documental
 
-# Amplitud de precios observada con la que la elasticidad del modelo pesa por completo.
 ANCHO_CONFIABLE_PCT = 30.0
 
 
@@ -55,7 +54,6 @@ def simular(datos, panel, modelo, solicitud: SolicitudPricing):
     except PoliticaInvalida as exc:
         raise DatosInsuficientes(str(exc)) from exc
     margen_referencia = margen_minimo
-    # Una referencia operativa más exigente se conserva; nunca rebaja el piso documental.
     margen_minimo = max(margen_referencia, minimo_documento)
     historial = panel[panel.sku == sku]
     if historial.empty or historial.fecha.min() > pd.Timestamp(corte)-pd.Timedelta(days=27):
@@ -76,7 +74,6 @@ def simular(datos, panel, modelo, solicitud: SolicitudPricing):
     grilla = sorted(p for p in grilla if actual <= p <= techo)
     base = contexto_futuro(panel,sku,corte,horizonte,actual)
 
-    # Curva: CatBoost dentro del rango de precios observado; fuera, elasticidad explícita.
     soporte = modelo.metadata['soporte_por_sku'][sku]
     bajo = soporte['precio_indice_p05']*referencia; alto = soporte['precio_indice_p95']*referencia
     precios = sorted(set(grilla) | {bajo, alto})
@@ -91,7 +88,6 @@ def simular(datos, panel, modelo, solicitud: SolicitudPricing):
     def demanda(precio):
         return curva[precio] if precio <= alto else curva[alto]*(precio/alto)**-elasticidad
 
-    # Demanda actual al ritmo de los días con stock: un quiebre no se lee como caída de demanda.
     demanda_actual = float(base.groupby('bodega_id').media_28d.first().sum()*horizonte)
     ganancia_historica = (actual-costo_anterior)*demanda_actual
     escenarios = []
@@ -129,7 +125,6 @@ def simular(datos, panel, modelo, solicitud: SolicitudPricing):
     if margen_nuevo < margen_minimo:
         advertencias.append(f'Con el nuevo costo y el precio actual el margen queda en {margen_nuevo:.1f}%, '
                             f'bajo el mínimo de la línea {linea} ({margen_minimo:g}%).')
-    # Contraste: la misma curva anclada a la demanda reciente en vez del nivel pronosticado.
     anclada = max(((e.precio-nueva)*demanda_actual*e.demanda_estimada/q_actual for e in elegibles
                    if q_actual > 0), default=None)
     sensible_nivel = anclada is not None and (anclada+1e-8 >= ganancia_historica) != viable
@@ -147,7 +142,6 @@ def simular(datos, panel, modelo, solicitud: SolicitudPricing):
         advertencias.append(f'{censurados} días-bodega con quiebre o sin inventario en los últimos 28 días '
                             'se excluyeron de la demanda actual en lugar de leerse como demanda baja.')
 
-    # Confianza: la limitante principal es cuánto ha variado el precio del SKU.
     evaluado = mejor.precio if mejor else actual
     score = .25+.6*peso
     motivos = [f'El precio esperado del SKU varió {soporte["variacion_precio_pct"]:.1f}% (p05 a p95); '

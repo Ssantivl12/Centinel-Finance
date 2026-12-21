@@ -23,10 +23,9 @@ from tests.falsos import ClaudeFalso, decisor_ok
 from vigia import quiebre as vigia
 
 INICIO, FIN = date(2026, 5, 1), date(2026, 9, 30)
-VENCE = date(2026, 8, 27)          # la orden de PRA no llega
-LLEGA = date(2026, 9, 5)           # llega tarde
+VENCE = date(2026, 8, 27)
+LLEGA = date(2026, 9, 5)
 GERENCIA = {"usuario": "gerencia.comercial", "rol": "gerencia"}
-# SKU: (proveedor, clase, costo); todos de Bebidas (mínimo 18%) con lista 100.
 SKUS = {"B1": ("PRA", "A", 60.0), "B2": ("PRB", "A", 50.0), "B3": ("PRC", "B", 70.0), "B4": ("PRC", "C", 70.0)}
 LEAD = {"PRA": 8, "PRB": 3, "PRC": 6}
 
@@ -36,7 +35,7 @@ class Kit:
 
     def __init__(self, recibe_tarde=True):
         self.stock, self.pedidos, self.detalle, self.lineas = [], [], [], []
-        self.ordenes = [  # historial a tiempo de cada proveedor
+        self.ordenes = [
             *[{"oc_id": f"OC-H{i}{s}", "proveedor_id": SKUS[s][0], "sku": s, "bodega_id": "BOD-MDE",
                "fecha_oc": str(date(2026, 5, 1)+timedelta(days=20*i)), "fecha_esperada": str(date(2026, 5, 8)+timedelta(days=20*i)),
                "fecha_recibida": str(date(2026, 5, 8)+timedelta(days=20*i)), "cantidad": 200} for i in range(4) for s in SKUS],
@@ -64,14 +63,13 @@ class Kit:
     @staticmethod
     def existencia(sku, dia):
         if sku == "B1":
-            # 160 unidades el 26-ago, bajan 10 por día; la orden vencida repone 400 el 5-sep.
             base = 160-10*(dia-date(2026, 8, 26)).days
             if dia < date(2026, 8, 1):
                 return 400
             return max(0, base) + (400 if dia >= LLEGA else 0)
-        if sku == "B3":   # clase B con cobertura de 5 días; su orden llega a tiempo
+        if sku == "B3":
             return 50
-        if sku == "B4":   # clase C bajo su mínimo: sin acción automática
+        if sku == "B4":
             return 30
         return 1000
 
@@ -119,7 +117,7 @@ def test_politica_y_formula_de_cobertura_salen_del_catalogo(kit):
     assert q.reglas(date(2025, 12, 31)) is None
     c = q.control_abastecimiento(kit.snapshot(VENCE), kit.tablas(VENCE))
     b3 = fila(c, "B3")
-    assert b3["cobertura_dias"] == 5.0 and b3["estado"] == "bajo_minimo"      # 50 ÷ 10 de salidas de 30 días
+    assert b3["cobertura_dias"] == 5.0 and b3["estado"] == "bajo_minimo"
 
 
 def test_orden_vencida_y_quiebre_antes_de_cualquier_llegada_es_peligro(kit):
@@ -127,12 +125,11 @@ def test_orden_vencida_y_quiebre_antes_de_cualquier_llegada_es_peligro(kit):
     f = fila(q.control_abastecimiento(kit.snapshot(VENCE), kit.tablas(VENCE)), "B1")
     assert f["estado"] == "en_peligro" and f["oc_vencida"] == "OC-VENCE" and f["oc_vencida_unidades"] == 400
     assert f["dias_hasta_quiebre"] == 15.0 and f["fecha_quiebre_estimada"] == date(2026, 9, 11)
-    assert f["proxima_llegada"] is None and f["dias_sin_stock_sin_accion"] == 15     # hasta el horizonte de 30 días
+    assert f["proxima_llegada"] is None and f["dias_sin_stock_sin_accion"] == 15
     assert f["ventas_en_riesgo_cop"] == 15*10*95 and f["metodo_demanda"] == "promedio_salidas_30d"
 
 
 def test_la_orden_que_llega_tarde_no_es_futuro_visible(kit):
-    # El 27-ago la tabla ya trae fecha_recibida del 5-sep: no debe contarse como recibida ni como próxima llegada.
     f = fila(q.control_abastecimiento(kit.snapshot(VENCE), kit.tablas(VENCE)), "B1")
     assert f["proxima_llegada"] is None
     assert fila(q.control_abastecimiento(kit.snapshot(LLEGA+timedelta(days=1)), kit.tablas(LLEGA+timedelta(days=1))), "B1") is None
@@ -149,7 +146,7 @@ def test_proveedores_alternos_con_historial_y_costo_estimado(kit):
     f = fila(q.control_abastecimiento(s, datos), "B1")
     proveedores = {p["proveedor_id"]: p for p in q.proveedores_linea(s, datos, f)}
     assert proveedores["PRA"]["es_actual"] and proveedores["PRA"]["ordenes_retrasadas_abiertas"] == 1
-    assert proveedores["PRA"]["cumplimiento_pct"] == 80.0                  # 4 a tiempo de 5 vencidas al corte
+    assert proveedores["PRA"]["cumplimiento_pct"] == 80.0
     assert proveedores["PRB"]["costo_unitario_cop"] == 50 and not proveedores["PRB"]["ha_suministrado_sku"]
     assert proveedores["PRC"]["costo_unitario_cop"] == 70 and proveedores["PRB"]["llegada_estimada"] == VENCE+timedelta(days=3)
 
@@ -161,7 +158,7 @@ def test_opciones_muestran_riesgo_beneficio_y_efecto_en_el_margen(kit):
     assert set(opciones) == {"expeditar_proveedor_actual", "cambiar_proveedor", "puente_proveedor_alterno"}
     cambio, puente = opciones["cambiar_proveedor"], opciones["puente_proveedor_alterno"]
     assert cambio["proveedor_id"] == "PRB" and cambio["llega_antes_del_quiebre"] and cambio["dias_sin_stock_con_opcion"] == 0
-    assert cambio["cantidad"] == 400 > puente["cantidad"] == 180                # reemplaza la orden; el puente cubre 8+10 días
+    assert cambio["cantidad"] == 400 > puente["cantidad"] == 180
     assert cambio["diferencia_costo_total_cop"] == 400*(50-60) and cambio["margen_unitario_pct"] == 47.4
     assert cambio["beneficio_neto_cop"] == cambio["margen_protegido_cop"]-cambio["diferencia_costo_total_cop"]
     assert q.salvable(f, list(opciones.values())) == "salvable"
@@ -173,8 +170,8 @@ def test_vigia_una_alerta_por_sku_bodega_y_normaliza_al_recibir(kit):
     bandeja = [a for a in alertas if a.bandeja == "bandeja"]
     assert [a.entidad.entidad_id for a in bandeja] == ["B1:BOD-MDE"]
     assert "OC-VENCE" in bandeja[0].titulo and bandeja[0].severidad == "alta"
-    assert {a.entidad.entidad_id: a.bandeja for a in alertas}.get("B3:BOD-MDE") == "digest"   # clase B, la orden llega a tiempo
-    assert "B4:BOD-MDE" not in {a.entidad.entidad_id for a in alertas}                       # clase C: sin acción automática
+    assert {a.entidad.entidad_id: a.bandeja for a in alertas}.get("B3:BOD-MDE") == "digest"
+    assert "B4:BOD-MDE" not in {a.entidad.entidad_id for a in alertas}
     assert vigia.barrer(almacen, kit.snapshot(VENCE), kit.tablas(VENCE)) == []
     dia = LLEGA+timedelta(days=1)
     vigia.barrer(almacen, kit.snapshot(dia), kit.tablas(dia))
@@ -188,7 +185,7 @@ def test_alternativas_incluyen_pasos_de_politica_y_son_inmutables(kit):
     alternativas = alternativas_quiebre(consultas)
     assert [a.accion_id for a in alternativas] == ["expeditar_proveedor_actual", "cambiar_proveedor", "puente_proveedor_alterno"]
     for a in alternativas:
-        assert "OC-VENCE" in a.pasos[0].descripcion and a.pasos[0].tipo == "borrador_contacto"   # contactar el mismo día
+        assert "OC-VENCE" in a.pasos[0].descripcion and a.pasos[0].tipo == "borrador_contacto"
         assert "Margen unitario" in a.consecuencias and "Beneficio neto estimado" in a.consecuencias
     cambio = alternativas[1]
     assert "nunca ha suministrado" in cambio.consecuencias["Cumplimiento del proveedor"]
@@ -269,7 +266,7 @@ def test_sin_jev_el_respaldo_evalua_las_opciones(kit, monkeypatch):
     ident, _, claude = _orquestar(kit, monkeypatch, decisor=decisor)
     paquete = almacen.paquetes[ident]
     assert paquete.evaluacion_opciones.proveedor == "alternativa" and len(paquete.evaluacion_opciones.opciones) == 3
-    assert paquete.recomendacion.discrepancia          # el evaluador no confirma el peligro (0,4 < 0,5)
+    assert paquete.recomendacion.discrepancia
     assert "probabilidad_peligro" in claude.llamadas[-1]["mensajes"][0]["content"]
 
 

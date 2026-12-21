@@ -105,7 +105,6 @@ def barrer(almacen, snapshot) -> list[str]:
         anteriores = [a for a in almacen.alertas.values() if a.tipo == 'venta_bajo_costo'
                       and a.entidad.entidad_id == vendedor]
         ultima = max(anteriores, key=lambda a: (a.fecha_simulada, a.creada_en), default=None)
-        # Revisión del mismo día: se conserva el expediente y solo se reabre si cambiaron sus ventas.
         activa = ultima if ultima and (ultima.estado_episodio == 'activo' or ultima.fecha_simulada == snapshot.corte) else None
         desde = b.partes(activa.episodio)[1] if activa else snapshot.corte
         alerta, consultas = construir(snapshot, vendedor, desde, ahora)
@@ -124,7 +123,6 @@ def barrer(almacen, snapshot) -> list[str]:
             almacen.registrar('alerta_detectada', alerta.alert_id, {'tipo': str(alerta.tipo), 'episodio': alerta.episodio})
             nuevas.append(alerta.alert_id)
         else:
-            # Nueva venta bajo costo del mismo vendedor: se actualiza el mismo expediente, no se abre otro.
             for campo in ('titulo', 'severidad', 'bandeja', 'impacto', 'metricas', 'evidence_refs', 'politica_refs',
                           'relacionadas', 'fecha_simulada', 'data_version', 'informe'):
                 setattr(activa, campo, getattr(alerta, campo))

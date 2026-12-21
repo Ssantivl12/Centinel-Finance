@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-VERSION_ALERTA = "2.1"
+VERSION_ALERTA = "2.2"
 
 
 class TipoAlerta(StrEnum):
@@ -73,7 +73,6 @@ class NivelConfianza(StrEnum):
 
 
 E = EstadoAlerta
-# Transiciones permitidas del ciclo de vida. Desde cualquier estado se puede pasar a `error`.
 TRANSICIONES: dict[EstadoAlerta, frozenset[EstadoAlerta]] = {
     E.nueva: frozenset({E.en_analisis}),
     E.en_analisis: frozenset({E.propuesta, E.evidencia_insuficiente}),
@@ -148,12 +147,12 @@ class InformeGerente(BaseModel):
     gravedad: str
     aporte_del_vendedor: str
     que_hacer: list[str]
-    generado_por: Literal["claude", "plantilla"]
+    generado_por: Literal["claude", "openai", "plantilla"]
     modelo: str | None = None
     generado_en: datetime
     redaccion_intentada: bool = False
     cifras_verificadas: int = 0
-    costo_usd: float = 0
+    costo_usd: float | None = 0
     query_ids: list[str] = []
 
 
@@ -179,6 +178,7 @@ class Alerta(BaseModel):
     creada_en: datetime
     relacionadas: list[str] = []
     episodio: str | None = None
+    fin_senal: date | None = None
     data_version: str | None = None
     cerrada_por_recompra: bool = False
     estado_episodio: str = "activo"

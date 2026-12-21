@@ -43,7 +43,6 @@ def indexar(conexion, artefacto: ArtefactoEmbeddings) -> bool:
         actual = conexion.execute('SELECT contenido_sha256 FROM centinela_conocimiento.indice WHERE id=1').fetchone()
         if actual and actual['contenido_sha256'] == artefacto.contenido_sha256:
             return False
-        # Solo se reemplaza este índice derivado. Los lectores ven el anterior hasta el commit.
         conexion.execute('DELETE FROM centinela_conocimiento.fragmentos')
         with conexion.cursor() as cursor:
             cursor.executemany('''
@@ -88,7 +87,6 @@ def buscar(conexion, *, modulo: Modulo | None, corte: date, consulta: str, gener
     if not consulta.strip() or len(consulta) > 2000:
         raise ValueError('La consulta debe tener entre 1 y 2000 caracteres')
     with conexion.transaction():
-        # Misma instantánea para metadatos e índice durante una reindexación concurrente.
         conexion.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
         conexion.execute("SET LOCAL statement_timeout = '5s'")
         meta = conexion.execute('SELECT * FROM centinela_conocimiento.indice WHERE id=1').fetchone()
@@ -118,14 +116,13 @@ def url_busqueda():
 
 
 def buscar_configurado(*, modulo, corte, consulta, limite=8, similitud_minima=0.0):
-    url = url_busqueda()  # Fallar antes de cargar el modelo si no hay base configurada.
+    url = url_busqueda()
     try:
         with psycopg.connect(url, autocommit=True, row_factory=dict_row, connect_timeout=3) as conexion:
             return buscar(conexion, modulo=modulo, corte=corte, consulta=consulta,
                           generador=EmbeddingsLocales(), catalogo_sha256=huella_catalogo(cargar_catalogo()),
                           limite=limite, similitud_minima=similitud_minima)
     except psycopg.Error as exc:
-        # No filtrar DSN, host, usuario ni contraseñas al cliente.
         raise IndiceNoDisponible('PostgreSQL/pgvector no disponible. Revise conexión y migración 08.') from exc
 
 

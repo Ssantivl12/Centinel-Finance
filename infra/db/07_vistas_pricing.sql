@@ -1,4 +1,3 @@
--- Proyecciones de solo lectura sin nombres personales; corte aplicado por el adaptador.
 SET search_path TO centinela;
 CREATE OR REPLACE VIEW v_pricing_costos_proveedor AS
 SELECT sku, proveedor_id, fecha_vigencia, costo_unitario FROM costos_proveedor;

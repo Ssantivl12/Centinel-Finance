@@ -139,7 +139,6 @@ export function momentosDeCorrida(corrida) {
   }
   if (!momentos.descuentos.size && fueraDeRevision.size) ofertaDe(fueraDeRevision.keys().next().value);
 
-  // Priorizar manifestaciones distintas y conservar el orden del enrutador dentro de cada lote.
   const prioridad = {
     stock: ["parcial", "pedido", "saldo", "oc"],
     mora: ["bloqueo", "pago", "levantado", 61, 31, "pedido", 16, "vencimiento"],

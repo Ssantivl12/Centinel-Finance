@@ -6,7 +6,7 @@ Cada dataset se carga en una base PostgreSQL desechable (se borra al terminar; n
   - en las semillas, lee las etiquetas del generador solo después de detectar y mide si encontró al cliente sembrado.
 
     uv run python -m herramientas.evaluar_mora --kit ../data/Kit_Equipos --admin-url postgresql://centinela:...@localhost:5432/postgres \
-        --semillas 7 17 29 123 --salida ../docs/escenarios/mora/evaluacion-kit.json
+        --semillas 7 17 29 123 --salida ../docs/modulos/cartera/evaluacion-kit.json
 """
 import argparse
 import json
@@ -49,15 +49,12 @@ def base_desechable(admin_url: str, kit: Path, csv: Path):
                     if not (m := COPIA.match(linea.strip())):
                         continue
                     tabla, columnas, archivo, opciones = m.groups()
-                    # El generador no escribe las tablas de referencia de la política (topes y márgenes mínimos):
-                    # son constantes de la política, se toman del kit oficial.
                     origen = csv / Path(archivo).name
                     if not origen.exists() and tabla.startswith('ref_'):
                         origen = kit / 'datos/csv' / Path(archivo).name
                     with c.cursor().copy(f'COPY {tabla} ({columnas}) FROM STDIN WITH ({opciones})') as copia:
                         copia.write(origen.read_bytes())
                 c.execute((kit / 'datos/sql/03_capa_semantica.sql').read_text(encoding='utf-8'), prepare=False)
-                # Sin GRANT: el replay usa al administrador y el rol de lectura puede no existir en esta instancia.
                 vistas = '\n'.join(l for l in (INFRA / '02_vistas_agentes.sql').read_text(encoding='utf-8').splitlines()
                                    if not l.startswith('GRANT'))
                 c.execute(vistas, prepare=False)
@@ -142,7 +139,6 @@ def main() -> int:
                            'incumplimientos de política, no errores, y su precisión comercial no se mide aquí. El '
                            'contraste con v_cartera_cliente acredita los saldos, no la tendencia.')}
     for semilla in args.semillas:
-        # SALIDA explícita: el generador nunca escribe en el kit.
         with tempfile.TemporaryDirectory(prefix=f'centinela-mora-{semilla}-') as temporal:
             raiz = Path(temporal)
             entorno = {**os.environ, 'SEMILLA': str(semilla), 'SALIDA': str(raiz / 'csv'),
@@ -150,7 +146,7 @@ def main() -> int:
             subprocess.run([sys.executable, str(args.kit.resolve() / 'generador/generar_dataset.py')],
                            env=entorno, check=True, capture_output=True, text=True)
             evaluacion = evaluar(args.admin_url, args.kit, raiz / 'csv', args.desde, args.hasta)
-            etiquetas = json.loads((raiz / 'etiquetas.json').read_text(encoding='utf-8'))  # después de detectar
+            etiquetas = json.loads((raiz / 'etiquetas.json').read_text(encoding='utf-8'))
         informe['semillas'].append({'semilla': semilla, **evaluacion,
                                     'escenario_sembrado': sembrado(evaluacion, etiquetas['s2_cliente'])})
         print(f'Semilla {semilla}: {informe["semillas"][-1]["escenario_sembrado"]}', file=sys.stderr)

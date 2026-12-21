@@ -22,7 +22,6 @@ class ClaudeFalso:
                          tokens_entrada=1000, tokens_salida=200, costo_usd=0.004)
 
 
-# Cifras tomadas de las consultas de ejemplo de A-0001 (Q-0001 tendencia, Q-0002 antigüedad, Q-0003 exposición).
 def analisis_ok() -> dict[str, Any]:
     return {
         "que_paso": "Desde abril de 2026 los días de pago subieron mes a mes hasta 65,9 días.",

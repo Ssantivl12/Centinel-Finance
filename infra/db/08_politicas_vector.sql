@@ -1,7 +1,4 @@
--- Independiente del kit; ejecutar con el rol de migraciones. Runtime sin DDL.
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
--- Volúmenes creados antes de fijar el esquema en 01_cargar_kit.sh tienen la extensión en "centinela"; ningún objeto
--- del kit la usa, así que se mueve a public para que existan public.vector y sus operadores.
 DO $$
 BEGIN
     IF (SELECT extnamespace::regnamespace::text FROM pg_extension WHERE extname = 'vector') <> 'public' THEN
@@ -38,7 +35,6 @@ CREATE INDEX IF NOT EXISTS politicas_documento_version
 CREATE INDEX IF NOT EXISTS politicas_modulos
     ON centinela_conocimiento.fragmentos USING gin (modulos);
 
--- Compatible también con una base nueva en la que aún no se crearon los roles.
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'centinela_ro') THEN

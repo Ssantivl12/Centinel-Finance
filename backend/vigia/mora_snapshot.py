@@ -40,7 +40,6 @@ def barrer(almacen, snapshot):
         if previa.tipo=='mora_creciente' and previa.estado_episodio=='activo' and previa.entidad.entidad_id not in afectados:
             previa.estado_episodio='en_observacion'
     for a in detectadas:
-        # Un cierre revisado no reabre el mismo episodio en el mismo corte.
         if a.alert_id in almacen.alertas and almacen.alertas[a.alert_id].estado_episodio == 'cerrado':
             continue
         previa = next((p for p in almacen.alertas.values() if p.tipo==a.tipo and p.entidad==a.entidad

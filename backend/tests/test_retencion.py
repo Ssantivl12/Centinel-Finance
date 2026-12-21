@@ -121,7 +121,7 @@ def test_flujo_editar_reaprobar_y_seguir_sin_atribuir(monkeypatch,snapshot):
         'nota':'El vendedor debe confirmar el motivo.','usuario':'comercial.demo'}).status_code==201
     r=cliente.get(f'/alertas/{ident}/seguimientos').json()
     assert len(r['registros'])==1 and 'resultados' not in r
-    assert cliente.get(f'/alertas/{ident}').json()['verificaciones']==[]  # ningún horizonte cumplido todavía
+    assert cliente.get(f'/alertas/{ident}').json()['verificaciones']==[]
     assert almacen.bitacora_integra()
 
 

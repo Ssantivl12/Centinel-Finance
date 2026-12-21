@@ -1,14 +1,12 @@
-"""Mini informe para el gerente sobre una venta bajo costo: hechos del código, redacción de Claude.
+"""Mini informe para el gerente sobre una venta bajo costo: hechos del código, redacción verificada.
 
 La plantilla se arma al instante con las cifras exactas, así la notificación nunca espera al modelo. Si hay
-clave de Anthropic, Claude la reescribe en lenguaje natural; el verificador rechaza cualquier cifra que no esté
+un proveedor configurado, el modelo la reescribe en lenguaje natural; el verificador rechaza cualquier cifra que no esté
 en los hechos y, si tras un reintento sigue inventando, queda la plantilla.
 """
 import json
-import os
 import re
 from datetime import date, datetime, timezone
-from functools import lru_cache
 
 from pydantic import BaseModel, Field
 
@@ -123,21 +121,14 @@ def plantilla(consultas: dict) -> InformeGerente:
         query_ids=[q.query_id for q in consultas.values()])
 
 
-@lru_cache(maxsize=1)
-def _cliente():
-    from agentes.modelos import ClaudeAnthropic
-    return ClaudeAnthropic()
-
-
 def cliente_configurado():
-    return _cliente() if os.getenv('ANTHROPIC_API_KEY') else None
+    from agentes.modelos import cliente_modelo
+    return cliente_modelo()
 
 
-def redactar(consultas: dict, claude) -> InformeGerente:
-    """Informe escrito por Claude con las cifras verificadas; la plantilla si falla o inventa cifras."""
+def redactar(consultas: dict, cliente_ia) -> InformeGerente:
+    """Informe escrito por el modelo con las cifras verificadas; la plantilla si falla o inventa cifras."""
     base = plantilla(consultas).model_copy(update={'redaccion_intentada': True})
-    # El resumen ya contiene la comparación calculada. No ofrecer al modelo cifras de otros vendedores
-    # que podría atribuir por error al vendedor de este expediente.
     propias = {k: q for k, q in consultas.items() if q.nombre != 'aporte_vendedores_region_30d'}
     hechos = {q.nombre: filas(q) for q in propias.values()}
     resumen = hechos['resumen_bajo_costo_vendedor'][0]
@@ -149,11 +140,11 @@ def redactar(consultas: dict, claude) -> InformeGerente:
     uso_total = 0.0
     for _ in range(2):
         try:
-            respuesta = claude.estructurado(modelo=MODELO_INFORME, sistema=SISTEMA, mensajes=mensajes,
+            respuesta = cliente_ia.estructurado(modelo=MODELO_INFORME, sistema=SISTEMA, mensajes=mensajes,
                                             esquema=InformeLLM, max_tokens=4000)
         except FalloAgente:
-            return base.model_copy(update={'costo_usd': round(uso_total, 6)})
-        uso_total += respuesta.costo_usd
+            return base.model_copy(update={'costo_usd': round(uso_total, 6) if uso_total is not None else None})
+        uso_total = None if uso_total is None or respuesta.costo_usd is None else uso_total + respuesta.costo_usd
         datos = respuesta.datos
         textos = [datos.titular, datos.que_paso, datos.quien, datos.gravedad, datos.aporte_del_vendedor, *datos.que_hacer]
         verificadas, fallas = verificar_textos(textos, permitidos)
@@ -161,29 +152,26 @@ def redactar(consultas: dict, claude) -> InformeGerente:
         for campo, texto in datos.model_dump(exclude={'que_hacer'}).items():
             vendedores = {resumen['vendedor_id']} | (otros if campo == 'quien' else set())
             fallas.extend(v for v in re.findall(r'\bV\d+\b', texto) if v not in vendedores)
-        # El aporte debe contrastarse con el vendedor propio, no con los precios de productos ni con sus pares.
         aporte = {float(resumen[k]) for k in ('ventas_30d_cop', 'margen_30d_cop', 'margen_30d_pct',
                   'posicion_margen_30d', 'vendedores_activos') if resumen[k] is not None}
         aporte |= permitidos_globales({}, [str(resumen['aporte_desde']), str(resumen['aporte_hasta'])], extra=[30])
         fallas.extend(verificar_textos([datos.aporte_del_vendedor], aporte)[1])
         if not fallas:
-            # El titular conserva siempre la pérdida y el vendedor calculados por el código.
-            return InformeGerente(**{**datos.model_dump(), 'titular': base.titular}, generado_por='claude', modelo=respuesta.modelo,
+            return InformeGerente(**{**datos.model_dump(), 'titular': base.titular}, generado_por=getattr(cliente_ia, 'proveedor', 'claude'), modelo=respuesta.modelo,
                                   generado_en=datetime.now(timezone.utc), cifras_verificadas=verificadas,
-                                  costo_usd=round(uso_total, 6), query_ids=base.query_ids, redaccion_intentada=True)
+                                  costo_usd=round(uso_total, 6) if uso_total is not None else None, query_ids=base.query_ids, redaccion_intentada=True)
         mensajes = [*mensajes, {'role': 'assistant', 'content': datos.model_dump_json()},
                     {'role': 'user', 'content': 'Estas cifras no están en los hechos; corrígelas usando solo cifras de los hechos: '
                                                 + ', '.join(fallas)}]
-    return base.model_copy(update={'costo_usd': round(uso_total, 6)})
+    return base.model_copy(update={'costo_usd': round(uso_total, 6) if uso_total is not None else None})
 
 
-def informar(almacen, alert_id: str, claude=None) -> None:
-    """Tarea en segundo plano: lee la evidencia, llama a Claude sin el candado y guarda el informe si nada cambió."""
-    from agentes.modelos import ClaudeAnthropic
-    claude = claude or cliente_configurado()
-    if isinstance(claude, ClaudeAnthropic):
-        claude = claude.con_registro(almacen.registrar_uso_ia)
-    if claude is None:
+def informar(almacen, alert_id: str, cliente_ia=None) -> None:
+    """Tarea en segundo plano: lee la evidencia, llama al modelo sin el candado y guarda el informe si nada cambió."""
+    cliente_ia = cliente_ia or cliente_configurado()
+    if hasattr(cliente_ia, 'con_registro'):
+        cliente_ia = cliente_ia.con_registro(almacen.registrar_uso_ia)
+    if cliente_ia is None:
         return
     with almacen.transaccion():
         alerta = almacen.alertas.get(alert_id)
@@ -192,11 +180,11 @@ def informar(almacen, alert_id: str, claude=None) -> None:
             return
         version = alerta.informe.generado_en
         consultas = {q: almacen.consultas[q] for q in alerta.informe.query_ids if q in almacen.consultas}
-    informe = redactar(consultas, claude)
+    informe = redactar(consultas, cliente_ia)
     with almacen.transaccion():
         alerta = almacen.alertas.get(alert_id)
         if alerta is None or alerta.informe is None or alerta.informe.generado_en != version:
-            return  # llegó una venta nueva mientras se redactaba: la siguiente tarea redacta la versión vigente
+            return
         alerta.informe = informe
         almacen.registrar('informe_gerente_redactado', alert_id, {'generado_por': informe.generado_por,
                           'modelo': informe.modelo, 'cifras_verificadas': informe.cifras_verificadas,

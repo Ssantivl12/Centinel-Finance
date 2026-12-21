@@ -13,6 +13,7 @@ dependencies = [
     "langgraph-checkpoint-postgres>=3.1.2",
     "lightgbm>=4.6,<5",
     "numpy>=2,<3",
+    "openai>=2.0,<3",
     "pandas>=2.2,<3",
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.13.5",
@@ -29,4 +30,4 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-markers = ["db: requiere Postgres con el kit cargado y DATABASE_URL"]
+markers = ["db: requiere PostgreSQL de pruebas. Las conexiones y el kit dependen de la suite"]

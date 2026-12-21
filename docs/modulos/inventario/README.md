@@ -1,6 +1,6 @@
 # Predicción y planificación de inventario
 
-Revisión del 2026-10-03 contra `main` (`908ef09`). [Arquitectura](../../arquitectura-actual.md) · [operación](../../operacion-y-validacion.md).
+Revisión del 2026-10-03 contra `main` (`908ef09`). [Arquitectura](../../arquitectura/README.md) · [operación](../../operacion/configuracion.md).
 
 El plan de compras no crea alertas por sí mismo; el [escenario de quiebre de stock](../quiebre/README.md) usa su pronóstico cada día para detectar el peligro y llevar las opciones de proveedor, evaluadas por JEV, a la Bandeja. Entrena un LightGBM global con los CSV del kit,
 pronostica por SKU/bodega y convierte la demanda en un plan mensual de compras.
@@ -9,7 +9,7 @@ No emite, modifica ni cancela órdenes en la fuente de datos.
 
 ## Ejecutar con el kit local
 
-Desde `backend/`, después de `uv sync --locked`. Los comandos suponen el kit en `data/Kit_Equipos` desde la raíz; adapta `--kit` a su ubicación real:
+Desde `backend/`, después de `uv sync --frozen --python 3.12`. Los comandos suponen el kit en `data/Kit_Equipos` desde la raíz; adapta `--kit` a su ubicación real:
 
 ```powershell
 uv run python -m herramientas.inventario entrenar --kit ../data/Kit_Equipos --corte 2026-09-30 --meses 3 --folds 3 --modelo artifacts/inventario/2026-09-30
@@ -38,7 +38,7 @@ $env:INVENTARIO_MODELO_DIR='./artifacts/inventario'
 .venv/Scripts/python.exe -m uvicorn plataforma.app:app --port 8000
 ```
 
-El plan solo necesita `INVENTARIO_KIT_DIR` y sus artefactos. Para que también funcione **Riesgo de quiebre**, configura la fuente de snapshot (`DATABASE_URL` o `CENTINELA_DATOS=csv` más `KIT_DIR`) según [operación](../../operacion-y-validacion.md).
+El plan solo necesita `INVENTARIO_KIT_DIR` y sus artefactos. Para que también funcione **Riesgo de quiebre**, configura la fuente de snapshot (`DATABASE_URL` o `CENTINELA_DATOS=csv` más `KIT_DIR`) según [operación](../../operacion/configuracion.md).
 
 Consulta el plan en Swagger con `GET /inventario/plan`. El análisis de un quiebre usa los proveedores de IA configurados.
 Con Docker, configure `KIT_DIR=./data/Kit_Equipos` para la ubicación común de estas guías. Compose monta ese kit y

@@ -103,7 +103,6 @@ class RegistroVector(BaseModel):
     @field_validator('embedding')
     @classmethod
     def validar_vector(cls, valor):
-        # No corregimos un artefacto modificado silenciosamente al cargarlo.
         if not all(math.isfinite(v) for v in valor) or not math.isclose(math.hypot(*valor), 1, abs_tol=1e-5):
             raise ValueError('Embedding no finito o sin normalizar')
         return valor
@@ -142,7 +141,6 @@ class ArtefactoEmbeddings(BaseModel):
 
     def guardar(self, ruta: Path):
         ruta.parent.mkdir(parents=True, exist_ok=True)
-        # Escritura atómica: una interrupción no deja un artefacto parcial.
         import tempfile
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=ruta.parent,
                                          prefix=ruta.name, suffix='.tmp', delete=False) as archivo:

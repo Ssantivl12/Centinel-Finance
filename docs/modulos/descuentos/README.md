@@ -1,6 +1,6 @@
 # Escenario: descuentos y precios fuera de lista
 
-Revisión del 2026-10-03 contra `main` (`908ef09`). El control semanal vive en `/descuentos`; los expedientes de precio bajo la lista por SKU también se tratan en [Margen](../margen/README.md), y las pérdidas facturadas en [ventas bajo costo](../bajo-costo/README.md).
+Revisión del 2026-10-03 contra `main` (`908ef09`). El control semanal vive en `/descuentos`; los expedientes de precio bajo la lista por SKU también se tratan en [Margen](../margen/README.md), y las pérdidas facturadas en [ventas bajo costo](../ventas-bajo-costo/README.md).
 
 **Propósito.** Revisar cada semana si cada vendedor cumplió la política de descuentos COM-POL-002 y avisar al gerente cuando no la cumplió. El resultado es simple: **PASA** o **NO PASA**. Antes de que el expediente llegue al gerente, el Analista (Claude) evalúa si la práctica trajo un beneficio real al negocio o es solo mala práctica. Esa evaluación es una justificación para decidir: **no cambia el resultado ni las medidas que exige la política**.
 
@@ -121,4 +121,4 @@ uv run uvicorn plataforma.app:app --port 8000
 # GET /descuentos/control?semana_fin=2026-09-13
 ```
 
-Este ejemplo evalúa reglas sin llamadas a Claude; para justificar beneficios con el Analista configura su clave según [operación](../../operacion-y-validacion.md). En Postgres, el control usa `v_lineas_cliente` (con `vendedor_id` desde `06_churn_dimensiones.sql`), `v_eventos_pedidos`, `v_catalogo_cliente` y `v_precios_historicos`; el servicio de migraciones mantiene esas vistas.
+Este ejemplo evalúa reglas sin llamadas a Claude; para justificar beneficios con el Analista configura su clave según [operación](../../operacion/configuracion.md). En Postgres, el control usa `v_lineas_cliente` (con `vendedor_id` desde `06_churn_dimensiones.sql`), `v_eventos_pedidos`, `v_catalogo_cliente` y `v_precios_historicos`; el servicio de migraciones mantiene esas vistas.

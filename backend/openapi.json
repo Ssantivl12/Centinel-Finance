@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Centinela API",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {
     "/inventario/modelo": {
@@ -413,7 +413,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -498,7 +498,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -573,7 +573,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -693,7 +693,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -785,7 +785,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -872,7 +872,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -1000,7 +1000,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -1085,7 +1085,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -1170,7 +1170,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -1282,7 +1282,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -1417,7 +1417,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -1517,7 +1517,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -1593,7 +1593,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -1679,7 +1679,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -1804,7 +1804,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -1902,7 +1902,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -1978,7 +1978,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -2064,7 +2064,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -2206,7 +2206,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -2331,7 +2331,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -2400,7 +2400,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Content",
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2485,7 +2485,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -2537,7 +2537,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Content",
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2596,7 +2596,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Content",
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2655,7 +2655,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Content",
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2735,7 +2735,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -2787,7 +2787,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Content",
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2864,7 +2864,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Content",
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2948,7 +2948,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -3111,7 +3111,77 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/alertas/{alert_id}/expediente": {
+      "get": {
+        "summary": "Expediente",
+        "description": "Vista de lectura de vínculos directos. Cada área conserva su autoridad y sus importes.",
+        "operationId": "expediente_alertas__alert_id__expediente_get",
+        "parameters": [
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Alert Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Expediente"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -3180,7 +3250,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -3259,7 +3329,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -3504,7 +3574,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -4088,7 +4158,7 @@
           "version_schema": {
             "type": "string",
             "title": "Version Schema",
-            "default": "2.1"
+            "default": "2.2"
           },
           "alert_id": {
             "type": "string",
@@ -4193,6 +4263,18 @@
               }
             ],
             "title": "Episodio"
+          },
+          "fin_senal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fin Senal"
           },
           "data_version": {
             "anyOf": [
@@ -5753,7 +5835,8 @@
             "type": "string",
             "enum": [
               "claude",
-              "jev"
+              "jev",
+              "openai"
             ],
             "title": "Proveedor"
           },
@@ -5800,7 +5883,8 @@
             "type": "string",
             "enum": [
               "claude",
-              "jev"
+              "jev",
+              "openai"
             ],
             "title": "Proveedor"
           },
@@ -6727,6 +6811,20 @@
       },
       "DecisionHumana": {
         "properties": {
+          "id_solicitud": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 96,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Solicitud"
+          },
           "decision": {
             "$ref": "#/components/schemas/TipoDecision"
           },
@@ -6795,15 +6893,8 @@
             "title": "Rol"
           },
           "version_paquete": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 1.0
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
+            "minimum": 1.0,
             "title": "Version Paquete"
           }
         },
@@ -6811,7 +6902,8 @@
         "required": [
           "decision",
           "usuario",
-          "rol"
+          "rol",
+          "version_paquete"
         ],
         "title": "DecisionHumana"
       },
@@ -8640,6 +8732,37 @@
         ],
         "title": "EventoBitacora"
       },
+      "Expediente": {
+        "properties": {
+          "origen": {
+            "type": "string",
+            "title": "Origen"
+          },
+          "corte": {
+            "type": "string",
+            "format": "date",
+            "title": "Corte"
+          },
+          "frentes": {
+            "items": {
+              "$ref": "#/components/schemas/FrenteExpediente"
+            },
+            "type": "array",
+            "title": "Frentes"
+          },
+          "bitacora": {
+            "$ref": "#/components/schemas/Bitacora"
+          }
+        },
+        "type": "object",
+        "required": [
+          "origen",
+          "corte",
+          "frentes",
+          "bitacora"
+        ],
+        "title": "Expediente"
+      },
       "FacturaSimulada": {
         "properties": {
           "factura_id": {
@@ -9044,6 +9167,34 @@
         ],
         "title": "FragmentoPolitica"
       },
+      "FrenteExpediente": {
+        "properties": {
+          "detalle": {
+            "$ref": "#/components/schemas/DetalleAlerta"
+          },
+          "seguimientos": {
+            "items": {
+              "$ref": "#/components/schemas/Seguimiento"
+            },
+            "type": "array",
+            "title": "Seguimientos"
+          },
+          "pasos_disponibles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pasos Disponibles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detalle",
+          "seguimientos",
+          "pasos_disponibles"
+        ],
+        "title": "FrenteExpediente"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -9341,6 +9492,7 @@
             "type": "string",
             "enum": [
               "claude",
+              "openai",
               "plantilla"
             ],
             "title": "Generado Por"
@@ -9372,7 +9524,14 @@
             "default": 0
           },
           "costo_usd": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Costo Usd",
             "default": 0
           },
@@ -13065,15 +13224,8 @@
             "title": "Nota"
           },
           "informe_generado_en": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "format": "date-time",
             "title": "Informe Generado En",
             "description": "Versión del informe que revisó el gerente"
           }
@@ -13081,7 +13233,8 @@
         "type": "object",
         "required": [
           "usuario",
-          "rol"
+          "rol",
+          "informe_generado_en"
         ],
         "title": "RevisionNotificacion"
       },
@@ -14138,8 +14291,15 @@
             "title": "Tokens"
           },
           "costo_usd": {
-            "type": "number",
-            "minimum": 0.0,
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Costo Usd"
           }
         },

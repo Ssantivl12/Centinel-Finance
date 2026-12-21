@@ -7,8 +7,6 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
 
 
-# Idempotentes y en orden: también ponen al día volúmenes creados antes de alguno de estos scripts. 01 (carga del kit)
-# y 05 (rol de aplicación, necesita su contraseña) solo corren al crear el volumen.
 SCRIPTS = ('02_vistas_agentes.sql', '03_vistas_clientes.sql', '04_plataforma.sql', '06_churn_dimensiones.sql',
            '07_vistas_pricing.sql', '08_politicas_vector.sql')
 

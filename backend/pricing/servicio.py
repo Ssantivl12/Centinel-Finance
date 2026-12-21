@@ -9,7 +9,6 @@ from pricing.datos import DatosInsuficientes, cargar_csv, cargar_postgres, panel
 from pricing.modelo import ModeloDemanda
 from pricing.optimizador import simular
 
-# Un artefacto por corte de entrenamiento: artifacts/pricing/<AAAA-MM-DD>/{modelo.cbm,metadata.json}
 MODELOS_DEFAULT = Path(__file__).resolve().parents[1]/'artifacts'/'pricing'
 
 

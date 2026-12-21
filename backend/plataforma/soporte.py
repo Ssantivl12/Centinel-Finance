@@ -1,13 +1,12 @@
 """Endpoints de soporte; importar la aplicación dentro del handler evita estado duplicado."""
 import logging
-import os
 
 import psycopg
 from fastapi import APIRouter, HTTPException
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from agentes.asistente import Contexto, responder, responder_basico
-from agentes.modelos import ClaudeAnthropic
+from agentes.modelos import cliente_modelo
 from agentes.errores import FalloAgente
 from contratos.chat import SolicitudChat, ConfiguracionDemo, RespuestaChat
 from contratos.consumo import ConsumoIA
@@ -28,14 +27,14 @@ def consumo_ia():
 def configuracion():
     return ConfiguracionDemo(reglas={
         'churn':'>3 intervalos entre pedidos no cancelados, mínimo 10 pedidos; comparación sin redondeo.',
-        'mora':'>15 días vencido o saldo sobre cupo o aumento >50% del plazo observado de pago.',
+        'mora':'SQL compara la mediana de pago (+50%), los tramos de más de 15 días, el sobrecupo con vencido de más de 15 días y la concentración superior al 10% con saldo material.',
         'descuentos':'Control semanal por vendedor conforme a COM-POL-002; descuento efectivo y aprobación especial.',
         'quiebre':'Cobertura = existencia ÷ salidas de 30 días contra el mínimo de su clase (A 10, B 7, C 5 días); crítico con '
                   'menos de 5 días y pedidos pendientes; orden vencida sin llegar (OPE-POL-007). El peligro se proyecta con '
                   'LightGBM contra la próxima llegada; JEV valida el peligro y evalúa cada opción de reposición.',
         'bajo_costo':'Cada línea facturada con valor neto menor que cantidad por costo unitario avisa en Bandeja '
                      'y en vivo al evaluar las ventas. Informe inmediato con pérdida, posible causa y margen bruto '
-                     'del vendedor de 30 días; Claude lo redacta en segundo plano. COM-POL-002 exige aprobación '
+                     'del vendedor de 30 días; el modelo configurado puede redactarlo en segundo plano. COM-POL-002 exige aprobación '
                      'escrita de Gerencia General. Gravedad orientativa: media desde 1% y alta desde 5% del margen, '
                      'o alta cuando no hay margen positivo; estos umbrales no vienen de la política.',
         'margen':'Alza de costo >5% sin ajuste de lista en 10 días hábiles (OPE-POL-007; salto a Bandeja, acumulado a Digest); '
@@ -65,16 +64,15 @@ def chat(solicitud:SolicitudChat):
         yield ServerSentEvent(event='estado',data={'mensaje':'Consultando evidencia de solo lectura'})
         try:
             respuesta,motivo=None,'El asistente con IA no está configurado; respondo con la consulta más cercana del catálogo.'
-            if os.getenv('ANTHROPIC_API_KEY'):
+            if modelo := cliente_modelo(api.almacen.registrar_uso_ia):
                 pasos=responder(solicitud.pregunta,solicitud.historial,ctx,
-                                ClaudeAnthropic(registrar_uso=api.almacen.registrar_uso_ia))
+                                modelo)
                 try:
                     while True:
                         yield ServerSentEvent(event='estado',data={'mensaje':next(pasos)})
                 except StopIteration as fin:
                     respuesta=fin.value
                 except FalloAgente as fallo:
-                    # Sin modelo (clave, cuota, red) el chat sigue respondiendo con el catálogo local.
                     log.warning('Asistente no disponible (%s): %s',fallo.codigo,fallo.mensaje)
                     motivo='El asistente con IA no está disponible en este momento; respondo con la consulta más cercana del catálogo.'
             if respuesta is None:
@@ -88,7 +86,6 @@ def chat(solicitud:SolicitudChat):
                     for q in respuesta.consultas:api.almacen.consultas[q.query_id]=q
                     api.almacen.registrar('chat_consultado',solicitud.alert_id,registro)
             except psycopg.Error:
-                # La base ocupada no debe costarle la respuesta a quien preguntó: el registro queda en el log.
                 log.warning('No se pudo registrar la consulta del chat en la bitácora: %s',registro,exc_info=True)
             yield ServerSentEvent(event='respuesta',data=respuesta.model_dump(mode='json'))
         except (ValueError,FalloAgente) as exc:

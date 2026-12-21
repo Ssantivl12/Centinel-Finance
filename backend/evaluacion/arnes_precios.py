@@ -46,7 +46,6 @@ def generar(semilla: int, destino: Path) -> dict:
         generador = KIT / "generador" / "generar_dataset.py"
         if not generador.exists():
             raise FileNotFoundError(f"No está el generador del kit en {generador}")
-        # El generador del kit usa pandas 2; se corre aislado para no depender del entorno del backend.
         comando = (["uv", "run", "--no-project", "--with", "pandas<3", "--with", "numpy", "python", str(generador)]
                    if shutil.which("uv") else [sys.executable, str(generador)])
         subprocess.run(comando, env=entorno, check=True, capture_output=True)

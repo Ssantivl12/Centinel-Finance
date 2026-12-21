@@ -1,5 +1,7 @@
 # Guía para diseñar y evaluar escenarios agénticos
 
+Para probar los seis escenarios y el guion de Ferretería Norte, abre [Decisiones y evaluación](apps/simulador-web/README.md#decisiones-y-evaluación). La comparación mantiene fija la evidencia inicial y calcula los posibles desenlaces en ramas de solo lectura.
+
 Empieza por una decisión de negocio y formula casos que permitan comprobar su resultado. La [simulación de cotizaciones](docs/modulos/descuentos/simulacion-cotizaciones.md) muestra cómo cambia el tratamiento cuando la cotización ya fue enviada o aceptada. La [simulación de diagnóstico de churn](docs/modulos/churn/simulacion-diagnostico.md) muestra cómo la evidencia de Cartera o Compras cambia el siguiente paso ante la misma señal.
 
 Usa la simulación para fijar datos, controlar el reloj y provocar fallos. Ejecuta los escenarios por la API y comprueba el estado, el efecto y la bitácora. Construye un recorrido completo con pocos casos y amplía la cobertura a medida que surjan preguntas sobre el negocio o el agente.
@@ -98,7 +100,7 @@ Para generar una operación compartida con reloj continuo y llegadas variables, 
 
 En la [vista web del simulador](apps/simulador-web/README.md), abre **Escenarios** para consultar los momentos encontrados en la corrida. Puedes abrir la evidencia y saltar al corte en el que estuvo disponible. Para comparar los resultados de generación directa y lotes, conserva la semilla, el perfil y el período, y revisa cuánto cambia la disponibilidad de cada hecho.
 
-En **Agentes**, investiga los casos de la misma corrida sin cambiar sus hechos. La vista identifica quién toma el relevo y permite comparar la revisión fija y adaptativa. [Arquitectura y evaluación](docs/arquitectura/agentes-simulacion.md)
+En **Escenarios → Investigar**, elige un hecho de la corrida y compara la revisión fija con la adaptativa. **Decidir** permite explorar alternativas en los casos compatibles. [Arquitectura y evaluación](docs/arquitectura/agentes-simulacion.md)
 
 En **Planta**, alterna **Operación normal** y **Con Centinel** en el mismo corte. **Incidencias al corte** conserva los pendientes al avanzar de día y enlaza la evidencia de cada resolución. [Comparación y reglas de cierre](docs/arquitectura/agentes-simulacion.md#operación-normal-y-operación-asistida)
 

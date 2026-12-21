@@ -7,7 +7,7 @@ from contratos.consulta import ConsultaRegistrada
 from contratos.paquete import Alternativa, ImpactoEsperado
 
 TRAMOS = ("1_15", "16_30", "31_60", "mas_60")
-MAX_ALTERNATIVAS = 3  # tope del contrato Decision Package
+MAX_ALTERNATIVAS = 3
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,9 @@ def alternativas_mora(consultas: dict[str, ConsultaRegistrada]) -> list[Alternat
     """Acción del tramo actual primero, luego revisión de cupo si aplica, luego los tramos anteriores."""
     exposicion_q = por_nombre(consultas, "exposicion_cliente")
     antiguedad_q = por_nombre(consultas, "antiguedad_cartera")
-    exposicion = filas(exposicion_q)[0]
+    if not (datos := filas(exposicion_q)):
+        return []
+    exposicion = datos[0]
     saldos = {f["tramo"]: f["saldo_cop"] for f in filas(antiguedad_q)}
     parametros = {"cliente_id": exposicion["cliente_id"]}
 

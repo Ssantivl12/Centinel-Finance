@@ -4,7 +4,7 @@ from .casos import TITULOS
 from .contratos import Consulta
 
 
-VERSION_POLITICA = "1.0.0"
+VERSION_POLITICA = "1.1.0"
 
 CONSULTAS = {
     Consulta.PEDIDO: "Revisar el historial del pedido",

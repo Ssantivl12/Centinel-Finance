@@ -2,17 +2,19 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Contexto de producto para diseño. Los recorridos actuales se consultan por API y Swagger. El detalle técnico está en [docs](docs/README.md).
+El [simulador de portafolio](apps/simulador-web/README.md) presenta la operación de Distribuidora Andina y sus decisiones. La [plataforma del kit](docs/README.md#plataforma-de-la-hackathon) expone expedientes y procesos de aprobación por API.
 
 ## Platform
 
-API HTTP documentada en OpenAPI
+Web de simulación y API HTTP de la plataforma documentada en OpenAPI.
 
 ## Stack
 
-Python con FastAPI, Pydantic y LangGraph. PostgreSQL con extensión pgvector disponible. Pricing usa CatBoost, inventario LightGBM y cartera una regresión logística como evidencia de riesgo. Las políticas se consumen desde un catálogo JSONL por módulo y vigencia, con recuperación opcional mediante embeddings locales y pgvector.
+La demo combina React, Vite y Three.js con un servidor local en Python. La investigación utiliza consultas acotadas sobre hechos sintéticos. La plataforma del kit usa FastAPI, Pydantic, LangGraph y PostgreSQL con pgvector. Pricing usa CatBoost, inventario LightGBM y cartera una regresión logística como evidencia de riesgo. Las políticas se consumen desde un catálogo JSONL por módulo y vigencia, con recuperación opcional mediante embeddings locales y pgvector.
 
 ## Users
+
+- Quien visita el portafolio puede empezar con Ferretería Norte, investigar uno de los seis problemas o revisar las pruebas del sistema.
 
 - Gerencia: CFO simulado que revisa, edita, aprueba o rechaza planes sandbox; no concede excepciones implícitas.
 - Comercial: investiga interrupción/deterioro de compras, decide tareas y registra seguimiento.
@@ -30,7 +32,9 @@ Los expedientes de Bandeja documentan el problema, los hechos, las hipótesis, l
 
 ## Operating Context
 
-Datos sintéticos de 2025-10-01 a 2026-09-30, en COP. La API con fuente empieza sin alertas en el primer día; el modo de ejemplos muestra expedientes al cierre del kit. El estado persistido puede recuperar otro corte.
+La web muestra cuatro destinos y un acceso directo a **Cómo funciona**. Este acceso abre la explicación de la arquitectura con ejemplos de los seis escenarios. El portafolio usa reglas locales y datos sintéticos. Planta reproduce la operación. En Escenarios, cada problema reúne en una página el hecho, la investigación y las decisiones disponibles con sus consecuencias. Caso guiado presenta un guion independiente. Evaluación separa las pruebas técnicas de los resultados de la sesión. Las proyecciones no modifican la corrida.
+
+El kit contiene datos sintéticos del 2025-10-01 al 2026-09-30, en COP. La plataforma puede recuperar otro corte desde el estado persistido. El simulador operativo tiene su propio calendario.
 
 La API expone Bandeja, Digest y Cartera, el detalle de los expedientes, sus decisiones y la bitácora. Churn y cartera verifican resultados a 7/30/60 días desde la ejecución. Churn también registra contactos y observaciones. Inventario tiene filtros de fecha, horizonte, SKU y bodega. El chat consulta evidencia por streaming y `/config` devuelve reglas de referencia y autonomía Propone. La API registra ofertas comerciales versionadas, tareas, cierres con evidencia para churn y mora creciente, y el acuse de revisión de ventas bajo costo.
 
@@ -54,11 +58,11 @@ Las cifras del grafo enlazan a consultas; los modelos ML entregan supuestos, ver
 
 ## Brand Commitments
 
-Nombre de producto: Centinela. El [diseño histórico de la interfaz](docs/historico/disenos/2026-10-03-rediseno-ui-design.md) conserva la dirección visual anterior para futuras decisiones.
+El simulador usa el nombre Centinel, superficies oscuras, acentos ámbar, Inter y Barlow Condensed. La solución original conserva el nombre Centinela y su [diseño histórico](docs/historico/disenos/2026-10-03-rediseno-ui-design.md).
 
 ## Evidence on Hand
 
-Kit sintético, consultas registradas, [replay de churn](docs/escenarios/churn/evaluacion-kit.json), informes de [pricing](docs/escenarios/pricing/README.md), validación de inventario guardada al entrenar y pruebas del repositorio. No hay testimonios, clientes reales, ROI comercial observado ni efecto causal demostrado de una intervención.
+Kit sintético, consultas registradas, [replay de churn](docs/modulos/churn/evaluacion-kit.json), informes de [pricing](docs/modulos/pricing/README.md), validación de inventario guardada al entrenar y pruebas del repositorio. No hay testimonios, clientes reales, ROI comercial observado ni efecto causal demostrado de una intervención.
 
 ## Product Principles
 
@@ -70,4 +74,4 @@ Kit sintético, consultas registradas, [replay de churn](docs/escenarios/churn/e
 
 ## Accessibility & Inclusion
 
-Para la futura interfaz, considera español de Colombia, fechas claras, pesos con separador de miles, severidad con texto, navegación por teclado, foco visible y diseño adaptable.
+La interfaz debe usar español de Colombia, fechas claras, pesos con separador de miles, severidad con texto, navegación por teclado, foco visible y diseño adaptable.

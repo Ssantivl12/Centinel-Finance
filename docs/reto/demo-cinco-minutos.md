@@ -4,7 +4,7 @@ Reproduce la demo desde Swagger (`/docs`) con el kit y las vistas de PostgreSQL 
 
 Antes de la presentación, reinicia la instancia de demo en **2026-09-29** con `POST /simulacion/reiniciar?dia=2026-09-29` y avanza un día mediante `POST /simulacion/avanzar?dias=1`. Así el corte final es **2026-09-30** y también corre el Vigía SQL de cartera. Reiniciar directamente en el último día y llamar a `/simulacion/evaluar` solo ejecuta los detectores de snapshot; no crea cartera. En modo CSV se puede mostrar ese recorrido parcial, indicando que Cartera necesita PostgreSQL.
 
-Reiniciar archiva el estado persistente y conserva auditoría; usa exclusivamente la instancia de demo. Espera a que terminen los análisis y verifica que haya propuestas antes de presentar. Mantén el mismo corte entre preparación y aprobación: los expedientes con `data_version` invalidan contextos cambiados; esa protección aún no cubre igual las alertas SQL. El replay identifica C0061 al corte final; obtén los IDs reales de la respuesta, sin asumir que `A-0001` siempre es mora.
+Reiniciar archiva el estado persistente y conserva auditoría; usa exclusivamente la instancia de demo. Espera a que terminen los análisis y verifica que haya propuestas antes de presentar. Mantén el mismo corte entre preparación y aprobación. Antes de aprobar y de ejecutar, el backend comprueba la versión revisada, el episodio, el corte, la política y los datos. En Cartera SQL vuelve a consultar al cliente y compara la huella de cuatro consultas. Si cambian los datos, solicita otro análisis y revisa la nueva propuesta. El replay identifica C0061 al corte final; obtén los IDs reales de la respuesta, sin asumir que `A-0001` siempre es mora.
 
 | Tiempo | Demostración | Explicación |
 |---|---|---|

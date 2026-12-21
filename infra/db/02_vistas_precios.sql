@@ -1,6 +1,3 @@
--- Vistas que necesita el módulo de precios y descuentos (backend/precios) para trabajar con el rol
--- de solo lectura. Corre después de 01_cargar_kit.sh. No exponen nombres de clientes ni vendedores.
--- Las consultas del módulo filtran por la fecha de corte que reciben como parámetro (reloj simulado).
 SET search_path TO centinela;
 
 CREATE OR REPLACE VIEW v_productos AS SELECT sku, nombre, linea, proveedor_id, clase_abc FROM productos;

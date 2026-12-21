@@ -31,23 +31,26 @@ UMBRAL_RECUPERADO_PCT = 90
 
 Revision = tuple[VerificacionResultado, list[ConsultaRegistrada]]
 
-# ponytail: una factura cuenta como pagada con cualquier pago; el kit no tiene pagos parciales.
 RECUPERACION_MORA = """
-WITH pagadas_al_ejecutar AS (
-  SELECT DISTINCT factura_id FROM centinela.v_pagos WHERE fecha_pago <= %(ejecucion)s),
+WITH pagos AS (
+  SELECT factura_id,
+         coalesce(sum(valor) FILTER (WHERE fecha_pago <= %(ejecucion)s), 0) AS previo,
+         sum(valor) AS actual
+  FROM centinela.v_pagos WHERE fecha_pago <= %(corte)s GROUP BY factura_id),
+saldos AS (
+  SELECT f.valor_total - coalesce(p.previo, 0) AS inicial,
+         greatest(0, f.valor_total - coalesce(p.actual, 0)) AS pendiente
+  FROM centinela.v_facturas f LEFT JOIN pagos p USING (factura_id)
+  WHERE f.cliente_id = %(cliente_id)s AND f.fecha_factura <= %(ejecucion)s
+    AND f.fecha_vencimiento < %(ejecucion)s AND f.valor_total > coalesce(p.previo, 0)),
 objetivo AS (
-  SELECT factura_id, valor_total FROM centinela.v_facturas
-  WHERE cliente_id = %(cliente_id)s AND fecha_vencimiento < %(ejecucion)s
-    AND factura_id NOT IN (SELECT factura_id FROM pagadas_al_ejecutar)),
-pagadas AS (SELECT DISTINCT factura_id FROM centinela.v_pagos WHERE fecha_pago <= %(corte)s)
+  SELECT inicial, greatest(0, inicial - pendiente) AS recuperado FROM saldos)
 SELECT count(*) AS facturas_vencidas_al_ejecutar,
-       count(p.factura_id) AS facturas_pagadas,
-       round(coalesce(sum(o.valor_total), 0))::bigint AS monto_vencido_al_ejecutar_cop,
-       round(coalesce(sum(o.valor_total) FILTER (WHERE p.factura_id IS NOT NULL), 0))::bigint AS monto_recuperado_cop,
-       CASE WHEN coalesce(sum(o.valor_total), 0) = 0 THEN 100
-            ELSE round(100 * coalesce(sum(o.valor_total) FILTER (WHERE p.factura_id IS NOT NULL), 0)
-                       / sum(o.valor_total), 1) END AS pct_recuperado
-FROM objetivo o LEFT JOIN pagadas p USING (factura_id)
+       count(*) FILTER (WHERE inicial = recuperado) AS facturas_pagadas,
+       round(coalesce(sum(inicial), 0))::bigint AS monto_vencido_al_ejecutar_cop,
+       round(coalesce(sum(recuperado), 0))::bigint AS monto_recuperado_cop,
+       round(coalesce(100.0 * sum(recuperado) / nullif(sum(inicial), 0), 0), 1) AS pct_recuperado
+FROM objetivo
 """
 
 
@@ -56,7 +59,7 @@ Problema = tuple[bool, str, list[Metrica], ConsultaRegistrada]
 
 def _tendencia(conexion: psycopg.Connection, cliente_id: str, corte: date) -> Problema:
     deteccion = consulta_deteccion(conexion, cliente_id, corte)
-    d = (filas(deteccion) or [{}])[0]  # sin fila: no hay facturas recientes que comparar, el detector no dispara
+    d = (filas(deteccion) or [{}])[0]
     if not d:
         return False, "el retraso ya no supera el umbral frente a su histórico", [], deteccion
     activo = bool(d["supera_umbral"])
@@ -70,7 +73,7 @@ def _tendencia(conexion: psycopg.Connection, cliente_id: str, corte: date) -> Pr
 
 def _estado_cartera(conexion: psycopg.Connection, tipo: TipoAlerta, cliente_id: str, corte: date) -> Problema:
     estado = ejecutar(conexion, "estado_cartera", ESTADO_CARTERA, {"corte": corte, "cliente_id": cliente_id})
-    e = (filas(estado) or [{}])[0]  # sin fila: no tiene facturas abiertas
+    e = (filas(estado) or [{}])[0]
     q = estado.query_id
     if tipo == TipoAlerta.sobrecupo:
         activo = bool(e) and e["saldo_abierto_cop"] > e["cupo_cop"]
@@ -162,7 +165,6 @@ def revisar_recompra(snapshot, alerta: Alerta, ejecucion: date, horizonte: int) 
     return seguimiento, [recompra, prueba]
 
 
-# Verificadores por tipo de alerta y fuente de datos: SQL sobre las vistas o snapshot al corte (CSV o PostgreSQL).
 VERIFICADORES_SNAPSHOT: dict[TipoAlerta, Callable[[Any, Alerta, date, int], Revision]] = {
     TipoAlerta.cliente_en_fuga: revisar_recompra,
 }

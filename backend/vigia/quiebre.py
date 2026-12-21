@@ -138,7 +138,7 @@ def barrer(almacen, snapshot, datos=None, modelo=None) -> list[str]:
     for f in control['filas']:
         clave = f"{f['sku']}:{f['bodega_id']}"
         if f['clase_abc'] == 'C' and f['estado'] in ('bajo_minimo', 'en_peligro') and not f['ocs_vencidas']:
-            continue  # OPE-POL-007: clase C sin acción automática; la orden vencida y el caso crítico sí se alertan
+            continue
         vistos.add(clave)
         activa = next((a for a in almacen.alertas.values() if a.tipo == 'quiebre_stock' and a.estado_episodio == 'activo'
                        and a.entidad.entidad_id == clave), None)
@@ -155,13 +155,12 @@ def barrer(almacen, snapshot, datos=None, modelo=None) -> list[str]:
             continue
         severidad, bandeja = SEVERIDAD[f['estado']], bandeja_de(f, decidible(snapshot, datos, f))
         if activa.severidad != severidad or activa.bandeja != bandeja:
-            # El episodio sigue: cambia su estado de abastecimiento, no su evidencia ni su propuesta.
             almacen.registrar('estado_abastecimiento_cambio', activa.alert_id, {
                 'desde': str(activa.severidad), 'hacia': severidad, 'estado': f['estado'], 'fecha': str(snapshot.corte)})
             subio_a_bandeja = activa.bandeja == 'digest' and bandeja == 'bandeja' and activa.estado == 'nueva'
             activa.severidad, activa.titulo, activa.bandeja = severidad, titulo(f), bandeja
             if subio_a_bandeja:
-                nuevas.append(activa.alert_id)  # Llega a la bandeja: el barrido la manda a análisis.
+                nuevas.append(activa.alert_id)
     for alerta in almacen.alertas.values():
         if alerta.tipo == 'quiebre_stock' and alerta.estado_episodio == 'activo' and alerta.entidad.entidad_id not in vistos:
             alerta.estado_episodio = 'en_observacion'

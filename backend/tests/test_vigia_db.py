@@ -85,7 +85,7 @@ def test_cartera_al_cierre_coincide_con_lo_verificado_de_c0496():
 
 def test_tramos_y_sobrecupo_solo_con_mas_de_15_dias_vencido():
     detecciones = _por_tipo(date(2026, 7, 9))
-    assert "concentracion_cartera" not in detecciones  # C0496 cruza el 10% el 2026-07-20
+    assert "concentracion_cartera" not in detecciones
     for d in detecciones["cartera_vencida"] + detecciones["sobrecupo"]:
         alerta = d.armar("A-0100")
         assert {m.nombre: m.valor for m in alerta.metricas}["max_dias_vencido"] > 15
@@ -104,7 +104,6 @@ def test_seguimiento_de_un_caso_de_digest():
 
 
 def test_concentracion_exige_vencido_material():
-    # 2025-11-01: la cartera vencida total es pequeña y clientes con menos de un millón vencido pasaban del 10%.
     assert "concentracion_cartera" not in _por_tipo(date(2025, 11, 1))
     (concentracion,) = _por_tipo(date(2025, 12, 11))["concentracion_cartera"]
     assert concentracion.clave_causa == "cliente:C0416" and concentracion.armar("A-0100").impacto.monto_cop >= 5_000_000
@@ -128,5 +127,5 @@ def test_control_de_cartera_cuadra_con_el_vigia_y_enlaza_expedientes():
     c0496 = next(c for c in control.clientes if c.cliente_id == "C0496")
     assert c0496.tendencia and c0496.alert_ids == ["A-0001"] and c0496.tramo == "31_60"
     assert (c0496.saldo_vencido_cop, c0496.pct_vencido_total) == (48_647_744, 14.1)
-    assert control.clientes_tendencia == 1 and control.clientes_concentracion == 1  # igual que el Vigía al cierre
+    assert control.clientes_tendencia == 1 and control.clientes_concentracion == 1
     assert [c.saldo_vencido_cop for c in control.clientes] == sorted((c.saldo_vencido_cop for c in control.clientes), reverse=True)

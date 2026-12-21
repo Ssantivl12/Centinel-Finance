@@ -17,7 +17,6 @@ export function seguimientoAlCorte(episodios, corte) {
       estado, hitos, ultimo: hitos.at(-1),
     });
   }
-  // Antigüedad para los casos que todavía esperan atención y recencia para los cierres.
   grupos.pendiente.sort((a, b) => a.hitos[0].tiempo - b.hitos[0].tiempo);
   grupos.resuelta.sort((a, b) => b.ultimo.tiempo - a.ultimo.tiempo);
   grupos.otros.sort((a, b) => b.ultimo.tiempo - a.ultimo.tiempo);

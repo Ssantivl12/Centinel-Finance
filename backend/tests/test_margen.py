@@ -21,7 +21,7 @@ from tests.falsos import ClaudeFalso, decisor_ok
 from vigia import descuentos as vigia_descuentos
 from vigia import margen as vigia
 
-ALZA = date(2026, 8, 15)                # sábado; el lunes 17 es festivo
+ALZA = date(2026, 8, 15)
 GERENCIA = {"usuario": "gerencia.comercial", "rol": "gerencia"}
 SKUS = {"H1": ("Hogar", "PRX"), "H2": ("Hogar", "PRX"), "H3": ("Hogar", "PRY"),
         "A1": ("Aseo", "PRZ"), "A2": ("Aseo", "PRZ"), "F1": ("Alimentos", "PRW")}
@@ -65,7 +65,6 @@ class Datos:
     def alza(self, skus, dia, costo):
         for s in skus:
             self.costos.append({"sku": s, "proveedor_id": SKUS[s][1], "fecha_vigencia": dia.isoformat(), "costo_unitario": costo})
-        # Las ventas desde el alza llevan el costo nuevo, como en el kit.
         for linea in self.lineas:
             if linea["sku"] in skus and date.fromisoformat(linea["fecha"]) >= dia:
                 linea["costo_unitario"] = self.costo(linea["sku"], date.fromisoformat(linea["fecha"]))
@@ -120,18 +119,18 @@ def test_regla_de_revision_sale_del_catalogo_y_se_valida():
 
 
 def test_alza_sobre_el_umbral_crea_una_alerta_por_proveedor_y_fecha(datos):
-    datos.alza(["H1", "H2"], ALZA, 80.0)          # +33,3%
-    datos.alza(["H3"], ALZA, 63.0)                # +5,0%: no supera el umbral
-    assert m.alzas(datos.snapshot(ALZA-timedelta(days=1))) == []   # lo posterior al corte no entra
+    datos.alza(["H1", "H2"], ALZA, 80.0)
+    datos.alza(["H3"], ALZA, 63.0)
+    assert m.alzas(datos.snapshot(ALZA-timedelta(days=1))) == []
     nuevas = barrer_hasta(datos, ALZA, ALZA)
     [alerta] = en_bandeja(nuevas)
     assert alerta.tipo == "margen_erosion" and alerta.entidad.tipo_entidad == "proveedor" and alerta.entidad.entidad_id == "PRX"
     assert alerta.alertas_agrupadas == 2 and alerta.severidad == "alta" and "vence el 31/08" in alerta.titulo
-    assert alerta.impacto.monto_cop == 2*20*300            # Δcosto × 300 unidades al mes por SKU
+    assert alerta.impacto.monto_cop == 2*20*300
     assert all(q in almacen.consultas for q in alerta.evidence_refs)
     revision = filas(por_nombre({q: almacen.consultas[q] for q in alerta.evidence_refs}, "revision_precio_proveedor"))
     assert {f["sku"] for f in revision} == {"H1", "H2"} and revision[0]["fecha_limite"] == "2026-08-31"
-    assert vigia.barrer(almacen, datos.snapshot(ALZA)) == []                       # idempotente
+    assert vigia.barrer(almacen, datos.snapshot(ALZA)) == []
 
 
 def test_alza_antes_de_la_politica_no_alerta(datos):
@@ -175,7 +174,7 @@ def test_puente_suma_exacta_y_atribuye_el_costo(datos):
 
 
 def test_caida_sin_causa_detectada_crea_alerta_de_linea(datos):
-    for d in range(7):                            # descuento dentro del tope de Grandes superficies (18%)
+    for d in range(7):
         datos.linea(date(2026, 9, 24)+timedelta(days=d), "A1", cliente="C-GS", descuento=17, cantidad=60)
     nuevas = barrer_hasta(datos, date(2026, 9, 30), date(2026, 9, 30))
     [alerta] = en_bandeja(nuevas)
@@ -200,7 +199,6 @@ def test_precio_fuera_de_lista_una_alerta_por_sku_enlazada_a_descuentos(datos):
     assert alerta.entidad.entidad_id == "A2" and alerta.severidad == "alta" and "4 bajo costo" in alerta.titulo
     assert set(descuentos) <= set(alerta.relacionadas) and descuentos
     assert all(alerta.alert_id in almacen.alertas[d].relacionadas for d in descuentos)
-    # Sin ventas a ese precio en 7 días, el episodio pasa a observación.
     barrer_hasta(datos, date(2026, 9, 10), date(2026, 9, 10))
     assert alerta.estado_episodio == "en_observacion"
 
@@ -220,14 +218,14 @@ def test_alternativas_respetan_el_piso_y_los_pasos_obligatorios(datos, monkeypat
     consultas = {q.query_id: q for q in EvidenciaCliente(lambda c: datos.snapshot(c))(alerta, None) if True} \
         if False else {q.query_id: q for q in __import__("agentes.margen", fromlist=["evidencia"]).evidencia(datos.snapshot(ALZA), alerta)}
     anexo = filas(por_nombre(consultas, "simulacion_pricing"))
-    assert anexo and all(f["estado"] == "NO_DISPONIBLE" for f in anexo)        # sin fuente: el anexo no bloquea
+    assert anexo and all(f["estado"] == "NO_DISPONIBLE" for f in anexo)
     alternativas = alternativas_margen(consultas)
     assert [a.accion_id for a in alternativas] == ["ajustar_lista_piso_margen", "restaurar_margen_previo", "piso_y_renegociar"]
     for a in alternativas:
         assert any("OPE-POL-007" in p.descripcion and p.tipo == "tarea" for p in a.pasos)
         assert a.roles_permitidos == ["gerencia"]
         for sku, lista in a.parametros["precios_lista"].items():
-            assert lista*0.95 >= 80/(1-0.25)           # precio neto con el descuento reciente ≥ piso de Hogar
+            assert lista*0.95 >= 80/(1-0.25)
     assert alternativas[0].parametros["precios_lista"] == {"H1": 120.0, "H2": 120.0}
     assert alternativas[1].parametros["precios_lista"] == {"H1": 140.0, "H2": 140.0}
     assert "PRX" in alternativas[2].pasos[-2].descripcion
@@ -255,7 +253,7 @@ def test_flujo_de_agentes_aprueba_y_ejecuta_en_sandbox(datos, monkeypatch):
     s = datos.snapshot(ALZA)
     consultas = {q: almacen.consultas[q] for q in alerta.evidence_refs}
     total, fallas = verificar_analisis(_analisis(consultas), consultas, [], estricto=True)
-    assert not fallas and total >= 1                                  # entidad proveedor y unidad aceptadas
+    assert not fallas and total >= 1
     claude = ClaudeFalso({"AnalisisLLM": [_analisis(consultas)],
         "RedaccionEstratega": [{"accion_recomendada": "ajustar_lista_piso_margen",
                                 "resumen": "Ajustar la lista al piso de margen de Hogar.",

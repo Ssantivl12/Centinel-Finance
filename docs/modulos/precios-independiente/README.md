@@ -27,7 +27,7 @@ Solo esas tres van a la Bandeja. La deriva mensual de costos de otros 20 proveed
 | Chat | Disparador 2: «¿la ganancia está en peligro?» con cifras y `query_id` (forma de `chat_fin`) | `precios/chat.py` |
 | Fachada | Lo que llaman plataforma y agentes | `precios/servicio.py` |
 
-El modelo de lenguaje es Claude Sonnet 5.5 (`claude-sonnet-5-5`, ADR-04). No calcula nada: recibe evidencia delimitada como datos y su texto pasa por el verificador de cifras. Sin `ANTHROPIC_API_KEY`, o si falla dos veces, se usa una plantilla que también pasa por el verificador.
+El módulo usa el [selector de proveedor](../../../backend/agentes/modelos.py) de `CENTINELA_IA`. El código calcula los importes y comprueba las cifras del análisis. Si falta la clave del proveedor seleccionado, se usan plantillas locales.
 
 ## Decisión del gerente
 
@@ -42,24 +42,34 @@ El modelo de lenguaje es Claude Sonnet 5.5 (`claude-sonnet-5-5`, ADR-04). No cal
 
 Requisitos: `uv`, y el kit descomprimido en `data/Kit_Equipos/` (como dice el README).
 
-```bash
-cd backend
-uv sync
-uv run pytest                                  # 11 pruebas de la base + 32 del módulo (1 opcional)
-uv run python -m evaluacion.arnes_precios      # arnés con 5 semillas del generador (~1 min)
-uv run python herramientas/generar_datos_precios.py --combinar
-CENTINELA_DATOS_EJEMPLO=plataforma/datos_precios.json uv run uvicorn plataforma.app:app --reload --port 8000
+En una sesión nueva de PowerShell 7.5 o posterior, ejecuta el recorrido con CSV y plantillas locales. Las pruebas de este módulo se omiten si falta el kit.
+
+```powershell
+Set-Location backend
+uv sync --frozen --python 3.12
+$env:CENTINELA_ENV_FILE=''
+$env:DATABASE_URL=''
+$env:APP_DATABASE_URL=''
+$env:ANTHROPIC_API_KEY=''
+$env:OPENAI_API_KEY=''
+$env:TYPESAFE_API_KEY=''
+$env:KIT_DIR=(Resolve-Path '../data/Kit_Equipos').Path
+uv run --frozen --python 3.12 pytest -q tests/test_precios.py
+uv run --frozen --python 3.12 python -m evaluacion.arnes_precios
+uv run --frozen --python 3.12 python herramientas/generar_datos_precios.py --combinar
+$env:CENTINELA_DATOS_EJEMPLO='plataforma/datos_precios.json'
+uv run --frozen --python 3.12 uvicorn plataforma.app:app --reload --port 8000
 ```
 
 Consulta los expedientes en Swagger, en <http://localhost:8000/docs>.
 
-Para correr contra Postgres en lugar de los CSV, defina `DATABASE_URL` con el rol `centinela_ro` (`docker compose up -d db`; las vistas nuevas se crean solas si el volumen está vacío; si ya existía: `docker compose down -v`). Se comprobó que DuckDB y Postgres dan las mismas alertas y montos.
+Para usar PostgreSQL, define `DATABASE_URL` con el rol `centinela_ro` antes de generar los ejemplos. La inicialización de un volumen nuevo instala [las vistas de precios](../../../infra/db/02_vistas_precios.sql). En un volumen existente, comprueba que estén instaladas y aplica ese script con el rol de migraciones si faltan. Conserva el volumen y su historial.
 
 ## Pendientes para otros roles
 
 - **Plataforma:** llamar a `ModuloPrecios.detectar(fecha)` desde `/simulacion/avanzar` y `proponer()` en segundo plano; ruta para `regenerar`; tablas sandbox `precio_lista_borrador`, `descuento_maximo_borrador`, `revision_vendedor`, `regla_cotizador`, `tarea`.
 - **Agentes:** montar los nodos de `precios/grafo.py` como subgrafo con el checkpointer; reemplazar `politicas.para_alerta` por el RAG en pgvector; decisor Jev (`recomendacion.decisor` queda vacío).
-- **Datos:** fusionar las vistas de `02_vistas_precios.sql` con `04_vistas_centinela.sql` si lo prefieren; el motor de riesgo global puede reutilizar `detectores.fusionar`.
+- **Datos:** revisar si el motor de riesgo global puede reutilizar `detectores.fusionar`.
 - **Negocio/PM:** revisar el catálogo de acciones y los umbrales de `precios/config.py` (alza máxima de una vez 20%, colchón de margen 1 punto).
 
 ## Refuerzos contra alucinación, sobreajuste y subajuste

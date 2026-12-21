@@ -1,5 +1,6 @@
 """Arnés de investigación y resultados verificables para la API del simulador."""
 
+import json
 from datetime import timedelta
 from hashlib import sha256
 from statistics import median
@@ -9,11 +10,11 @@ from typing import Literal
 from .casos import AUTORIDADES, FLUJOS, TITULOS, detectar
 from .contratos import Caso, Consulta, Evidencia
 from .politica import CONSULTAS, VERSION_POLITICA, concluir, siguiente_consulta
+from .prioridad import CRITERIOS, priorizar
 
 
 VERSION_CONTRATO = 1
 LIMITE_CONSULTAS = 2
-MAX_CASOS_POR_SENAL = 3
 Modo = Literal["adaptativo", "fijo"]
 
 
@@ -31,22 +32,19 @@ def serializar_caso(caso):
 
 
 def catalogo(fuente: Evidencia, modo: Modo):
-    casos = {}
-    for caso in detectar(fuente):
-        grupo = casos.setdefault((caso.flujo, caso.senal), {})
-        # Mostrar ejemplos distintos en lugar de agotar el grupo con reintentos del mismo pedido.
-        if len(grupo) < MAX_CASOS_POR_SENAL:
-            grupo.setdefault(caso.entidad, caso)
+    casos = list(detectar(fuente))
+    prioridades = priorizar(fuente, casos)
     por_flujo = {flujo: [] for flujo in FLUJOS}
-    for grupo in casos.values():
-        for caso in grupo.values():
-            por_flujo[caso.flujo].append(caso)
+    for caso in casos:
+        ficha = serializar_caso(caso)
+        if hito := prioridades.get(caso.id):
+            ficha["prioridad"] = {"fecha": hito.disponible.isoformat(), "hecho_id": hito.id}
+        por_flujo[caso.flujo].append(ficha)
     return {
         "version_contrato": VERSION_CONTRATO,
         "modo": modo,
-        "flujos": [{"id": flujo, **info, "casos": list(map(serializar_caso, sorted(
-            por_flujo[flujo], key=lambda caso: caso.disparador.orden
-        )))} for flujo, info in FLUJOS.items()],
+        "flujos": [{"id": flujo, **info, "casos": por_flujo[flujo], "criterio": CRITERIOS[flujo]}
+                   for flujo, info in FLUJOS.items()],
     }
 
 
@@ -62,7 +60,7 @@ def verificar_consulta(fuente, consulta, caso, hechos):
     ultimo_pedido = caso.historial[-1] if caso.historial else None
     financiero_cliente = {"bloqueo_despacho_aplicado", "bloqueo_despacho_levantado"}
     financiero_factura = {"factura_vencida", "tramo_mora_alcanzado", "pago_verificado"}
-    pedidos_comerciales = {"cotizacion_enviada", "revision_resuelta", "cotizacion_aceptada",
+    pedidos_comerciales = {"solicitud_recibida", "cotizacion_enviada", "revision_resuelta", "cotizacion_aceptada",
                            "cotizacion_vencida", "pedido_confirmado", "confirmacion_pendiente", "ventana_vencida"}
     ordenes_bodega = {"oc_emitida", "oc_vencida", "recepcion_registrada"}
 
@@ -126,7 +124,6 @@ def investigar(fuente: Evidencia, caso: Caso, modo: Modo):
     for hechos in observaciones.values():
         evidencia.update((hecho.id, hecho) for hecho in hechos)
     if degradado:
-        # El respaldo conserva solo las fuentes de la línea fija.
         for paso in traza:
             if paso.get("resultado") in {"encontrada", "sin_novedades"}:
                 paso["resultado"] = "descartada"
@@ -146,7 +143,7 @@ def investigar(fuente: Evidencia, caso: Caso, modo: Modo):
         metricas["resultado_cop"] = datos["neto_cop"] - datos["costo_unitario_cop"] * datos["cantidad"]
 
     identidad = sha256(f"{revision}:{caso.id}:{VERSION_CONTRATO}:{VERSION_POLITICA}:{modo}".encode()).hexdigest()
-    return {
+    informe = {
         "id": identidad, "version_contrato": VERSION_CONTRATO, "version_politica": VERSION_POLITICA,
         "revision": revision, "modo": modo,
         "caso": ficha, "estado": estado, "resultado": resultado,
@@ -160,6 +157,10 @@ def investigar(fuente: Evidencia, caso: Caso, modo: Modo):
         "medicion": {"consultas": sum(paso["etapa"] == "consulta" for paso in traza),
                      "llamadas_modelo": 0, "ms": (perf_counter_ns() - inicio) / 1_000_000},
     }
+    contenido = {k: v for k, v in informe.items() if k not in ("medicion", "traza")}
+    contenido["traza"] = [{k: v for k, v in p.items() if k != "ms"} for p in traza]
+    informe["huella_informe"] = sha256(json.dumps(contenido, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return informe
 
 
 def buscar(fuente: Evidencia, caso_id: str):

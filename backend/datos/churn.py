@@ -1,7 +1,7 @@
 """Señales exploratorias de churn, sin modelos de probabilidad ni atribución causal.
 
 Las ventanas equilibran días de semana; no constituyen un ajuste estacional anual.
-Los umbrales están documentados en docs/escenarios/churn/datos-y-reglas.md.
+Los umbrales están documentados en docs/modulos/churn/datos-y-reglas.md.
 """
 from collections import defaultdict
 from datetime import timedelta
@@ -133,7 +133,6 @@ def precios(s, cid):
     totales = [sum((v[1] for v in g.values()), Decimal(0)) for g in grupos]
     coberturas = [sum((g[k][1] for k in comunes), Decimal(0))/t if t > 0 else Decimal(0)
                   for g, t in zip(grupos, totales)]
-    # Mismos SKU, mismo precio base: aísla composición de variaciones de precio pagado.
     referencia = {k: grupos[0][k][1]/grupos[0][k][0] for k in comunes}
     promedios = [sum((g[k][0]*referencia[k] for k in comunes), Decimal(0)) /
                 sum(g[k][0] for k in comunes) if comunes else None for g in grupos]
@@ -193,10 +192,8 @@ def cohortes(s):
         return s.cache[key]
     from datos.clientes import Snapshot
     previo = Snapshot(s.corte-timedelta(days=28), s.pedidos, s.lineas, list(s.clientes.values()))
-    # Exposición entre D-111 y D-56: anterior a ambas ventanas evaluadas.
     fin = s.corte-timedelta(days=56); inicio = fin-timedelta(days=55)
     miembros = defaultdict(set)
-    # No excluir a quien dejó de comprar después: eso reduciría artificialmente el denominador.
     elegibles = {cid for cid in previo.clientes if perfil(previo, cid)['historial_comparable']}
     for cid in sorted(elegibles):
         ps = [p for p in s.por_cliente[cid] if inicio <= fecha(p['fecha']) <= fin]

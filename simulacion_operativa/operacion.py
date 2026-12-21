@@ -131,7 +131,6 @@ class Operacion:
         self.facturas: dict[str, Factura] = {}
         self.bloqueos: set[str] = set()
         self.pedidos: dict[str, Pedido] = {}
-        # El perfil altera demanda y capacidad, antes de que esa actividad llegue a observarse.
         campana_desde = self.inicio + self.azar.uniform(0, min(3, config.dias - 1)) * DIA
         self.campana = (campana_desde, campana_desde + self.azar.uniform(1.5, 3) * config.duracion * DIA)
         self.incidentes = tuple(self._elegir_incidentes()) if config.incidentes else ()
@@ -153,7 +152,6 @@ class Operacion:
             ("venta_bajo_costo", (azar.choice(tuple(PRODUCTOS)),), (2, 12), (0.12, 0.24)),
         ]
         for tipo, entidades, dias, magnitud in perfiles:
-            # La pausa del comprador puede haber comenzado antes del primer día de observación.
             minimo = -min(6, self.config.historial) if tipo == "fuga_cliente" else 0
             maximo = max(minimo, min(self.config.dias * 0.65, 5))
             desde = self.inicio + azar.uniform(minimo, maximo) * DIA
@@ -218,9 +216,9 @@ class Operacion:
             hora = dia + timedelta(minutes=self.azar.randrange(8 * 60, 16 * 60))
             self._agendar(hora, self._solicitar, "C-03", False)
 
-    def _solicitar(self, cliente, web):
+    def _solicitar(self, cliente, web, *, por_contacto=False):
         fuga = self._activo("fuga_cliente", cliente)
-        if fuga and self.azar.random() < min(1, fuga.magnitud):
+        if not por_contacto and fuga and self.azar.random() < min(1, fuga.magnitud):
             self._afectar(fuga)
             return
         azar = self.azar
@@ -251,9 +249,9 @@ class Operacion:
             pedido.precio = round(self.costos[sku] * (1 - min(0.5, precio_desactualizado.magnitud)))
             self._afectar(precio_desactualizado)
         self._emitir("solicitud_recibida", pedido.id, "cliente", cliente=cliente, sku=sku, cantidad=unidades,
-                     bodega=bodega, segmento=segmento, entrega_solicitada=pedido.vence.isoformat())
+                     bodega=bodega, segmento=segmento, entrega_solicitada=pedido.vence.isoformat(),
+                     **({"por_contacto": True} if por_contacto else {}))
         if descuento > especial:
-            # El canal externo acredita un envío que ocurrió fuera de la revisión previa.
             self._agendar(self.reloj + timedelta(minutes=azar.randint(4, 55)), self._emitir_oferta, pedido, "externo")
         elif descuento > habitual:
             pedido.estado = "en_revision"
@@ -374,7 +372,6 @@ class Operacion:
         self._emitir("pedido_entregado", pedido.id, "logistica", a_tiempo=self.reloj <= pedido.vence)
 
     def _facturar(self, pedido, credito):
-        # El costo registrado en la venta queda fijado aunque el catálogo cambie después.
         vence = self.reloj + (self.azar.choice((15, 21, 30)) * DIA if credito else DIA)
         factura = Factura(self._nuevo_id("FAC"), pedido.cliente, pedido.total, vence)
         self.facturas[factura.id] = factura

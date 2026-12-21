@@ -1,6 +1,6 @@
 # Datos y corte
 
-De dónde salen los datos, qué fecha toma Centinela como «hoy» y cómo leer cada cifra. Las reglas propias de cada problema están en su [módulo](../modulos/README.md).
+De dónde salen los datos, qué fecha toma Centinela como «hoy» y cómo leer cada cifra. Las reglas propias de cada problema están en su [módulo](../README.md#módulos).
 
 ## El dataset
 
@@ -39,7 +39,7 @@ Leer las vistas de una base remota tarda segundos. `FuenteCacheada` guarda el sn
 El corte es el día que Centinela considera «hoy». Vive en el estado de la aplicación (`fecha_simulada` en los contratos) y va del 2025-10-01 al 2026-09-30.
 
 - **Operación normal.** Con una fuente configurada, la API trabaja al último día con datos. Al arrancar, si el estado está atrasado, lo lleva a ese día con una sola detección. `POST /corte/actualizar` repite la detección en ese día, incluido el Vigía SQL de cartera, y reintenta los análisis que quedaron en error.
-- **Replay.** Para reproducir una fecha pasada, `POST /simulacion/reiniciar?dia=AAAA-MM-DD` archiva el estado y empieza en ese día; `POST /simulacion/avanzar?dias=N` avanza y detecta. [Corte y replay](../operacion/corte-y-replay.md) explica cuándo usar cada uno.
+- **Replay.** Para reproducir una fecha pasada, `POST /simulacion/reiniciar?dia=AAAA-MM-DD` archiva el estado y empieza en ese día; `POST /simulacion/avanzar?dias=N` avanza y detecta. [Corte y replay](../reto/demo-cinco-minutos.md) explica cuándo usar cada uno.
 
 La función `centinela.fecha_corte()` del kit no es este corte: la carga de la base ajusta sus permisos, pero las consultas propias pasan el corte como parámetro explícito.
 
@@ -50,7 +50,7 @@ Cada servicio analítico elige el modelo entrenado hasta su corte: pricing exige
 | Módulo | Fuente y objetivo | Inventario y cancelaciones |
 |---|---|---|
 | Churn | Snapshot: interrupción y deterioro de compras | Stock actual como contexto; pedidos cancelados excluidos según el estado final |
-| Mora y cartera | SQL en vivo; snapshot como respaldo de evidencia | Los saldos descuentan pagos parciales; tendencia, riesgo ML y monitor suponen pagos completos, como en el kit |
+| Mora y cartera | SQL en vivo y snapshot como respaldo de evidencia | Se acumulan abonos por factura al corte. La tendencia usa la liquidación completa, el riesgo descuenta abonos observados y el monitor acota la recuperación por el saldo inicial de cada factura |
 | Descuentos y margen | Snapshot, listas, costos y política vigente | Excluyen cancelaciones según el estado final; el puente de margen no demuestra causalidad |
 | Ventas bajo costo | Líneas facturadas del día y aporte del vendedor en 30 días | Neto frente al costo registrado en cada línea; excluye pendientes y cancelados |
 | Quiebre | Snapshot, CSV de inventario y modelo LightGBM o promedio histórico | Cobertura retrospectiva y proyección de suministro son medidas distintas; una OC vencida no cuenta como llegada |

@@ -6,7 +6,6 @@ import numpy as np
 import pandas as pd
 
 CLAVES = ['sku', 'bodega_id']
-# Asignación de servicio del generador del kit, no inferida a partir de ventas futuras.
 BODEGAS_CIUDAD = {'Bogotá': 'BOD-BOG', 'Cali': 'BOD-BOG', 'Bucaramanga': 'BOD-BOG',
     'Medellín': 'BOD-MDE', 'Barranquilla': 'BOD-MDE', 'Pereira': 'BOD-MDE', 'Cartagena': 'BOD-MDE'}
 
@@ -50,7 +49,6 @@ class DatosInventario:
         oc = self.ordenes.loc[self.ordenes.fecha_oc <= corte].copy()
         recibida = oc.fecha_recibida.notna() & (oc.fecha_recibida <= corte)
         oc = oc.loc[~recibida].copy()
-        # Nunca se usa fecha_recibida futura para decidir la fecha de llegada esperada.
         oc['cantidad_pendiente'] = oc.cantidad.astype(int)
         oc['retrasada'] = oc.fecha_esperada <= corte
         return oc.loc[oc.cantidad_pendiente > 0]
@@ -104,7 +102,6 @@ def desde_tablas(stock, pedidos, detalle, productos, ordenes, proveedores, *, ob
         pedidos['bodega_id'] = pedidos.ciudad.map(mapa_bodegas or BODEGAS_CIUDAD)
     if pedidos.bodega_id.isna().any():
         raise ValueError('Pedido sin bodega: configure la asignación ciudad→bodega')
-    # Demanda solicitada BRUTA: estado final Cancelado no tiene fecha del evento.
     lineas = detalle.merge(pedidos[['pedido_id', 'fecha', 'bodega_id']], on='pedido_id',
                            how='inner', validate='many_to_one')
     demanda = lineas.groupby(['fecha', *CLAVES], as_index=False).agg(

@@ -184,7 +184,6 @@ def test_horizontes_fuera_del_dataset_no_son_cero(monkeypatch,snapshot):
 def test_recompra_que_rompe_la_senal_resuelve_desde_la_ejecucion(monkeypatch,snapshot):
     almacen,cliente,ident=preparar_flujo(monkeypatch,snapshot)
     assert cliente.post(f'/alertas/{ident}/decision',json=APROBAR).status_code==200
-    # Snapshot descarta filas posteriores a su corte: la recompra se agrega al snapshot de cada fecha.
     almacen.avanzar(7,None,monitor_snapshot(lambda corte:_recompra(copia(snapshot,corte=corte),snapshot.corte+timedelta(days=4))))
     [revision]=cliente.get(f'/alertas/{ident}').json()['verificaciones']
     assert revision['resultado']=='resuelta' and revision['etiqueta']=='recompró' and not revision['problema_activo'], revision['resumen']
@@ -243,3 +242,88 @@ def test_reencolar_un_analisis_terminado_crea_otro_trabajo():
     assert procesar_uno(almacen,orq)
     assert almacen.trabajos[primero]['estado']=='completado'
     assert almacen.encolar('analizar',aid)!=primero
+
+
+def test_expediente_retencion_con_cartera_y_disponibilidad(monkeypatch, snapshot):
+    s = copia(snapshot, facturas=[dict(factura_id='F1', cliente_id='C1', fecha_factura=date(2026, 4, 1),
+                                      fecha_vencimiento=date(2026, 5, 1), valor_total=100)],
+              stock=[dict(sku='S1', bodega_id='BOD-BOG', fecha=snapshot.corte-timedelta(days=i),
+                          existencia_final=2, salidas=1) for i in range(30)],
+              precios=[dict(sku='S1', fecha_vigencia=snapshot.corte, precio_lista=100)],
+              costos=[dict(sku='S1', fecha_vigencia=snapshot.corte, costo_unitario=50)])
+    planes = [{'acciones': ['coordinacion_cartera', 'revision_abastecimiento', 'revision_propuesta_comercial']}]
+    almacen, cliente, ident = preparar_flujo(monkeypatch, s, planes)
+    [deuda] = mora.barrer(almacen, s)
+    barrer_churn(almacen, s)
+    estado_deuda = almacen.alertas[deuda].estado
+    ruta = f'/alertas/{ident}'
+    base = dict(accion_id='plan_1', usuario='cfo.demo', rol='gerencia')
+    linea = dict(sku='S1', cantidad=3, descuento_pct=0)
+    oferta = dict(**base, version_paquete=1, lineas=[linea], contado=True)
+    assert cliente.post(ruta+'/oferta', json=oferta).status_code == 422
+    linea['cantidad'] = 2
+    respuesta = cliente.post(ruta+'/oferta', json=oferta)
+    assert respuesta.status_code == 200, respuesta.text
+    decision = dict(**base, version_paquete=2, decision='aprobar', id_solicitud='retencion-1')
+    for _ in range(2):
+        assert cliente.post(ruta+'/decision', json=decision).status_code == 200
+    assert len(almacen.sandbox) == 1
+
+    def leer():
+        vista = cliente.get(ruta+'/expediente').json()
+        assert vista['bitacora']['integra']
+        assert [f['detalle']['alerta']['alert_id'] for f in vista['frentes']] == [ident, deuda]
+        return vista['frentes'][0]
+
+    for rol in ['cartera', 'comercial', 'compras']:
+        [paso] = leer()['pasos_disponibles']
+        registro = dict(usuario=rol+'.demo', rol=rol, estado='realizada', fecha=str(s.corte),
+                        nota='Validación realizada y registrada por el área responsable.')
+        for _ in range(2):
+            r = cliente.post(f'{ruta}/tareas/{paso}', json=registro)
+            assert r.status_code == 200, r.text
+    assert len(leer()['seguimientos']) == 1
+    assert almacen.alertas[deuda].estado == estado_deuda
+
+
+def test_fecha_de_liquidacion_ante_sobrepago_y_reversion(snapshot):
+    from datos.mora import cartera_total
+    def meses(movimientos):
+        s = copia(snapshot, facturas=[dict(factura_id='F', cliente_id='C1', fecha_factura=date(2026, 1, 1),
+                                         fecha_vencimiento=date(2026, 1, 31), valor_total=100)],
+                  pagos=[dict(factura_id='F', fecha_pago=date(2026, 1, dia), valor=v) for dia, v in movimientos])
+        return cartera_total(s)['C1']['meses']
+
+    assert meses([(2, 40)]) == {}
+    assert meses([(4, 10), (3, 60), (2, 40)]) == {'2026-01': [2]}
+    assert meses([(2, 100), (3, -20), (4, 20)]) == {'2026-01': [3]}
+
+
+@pytest.mark.parametrize('cambio', ['pago', 'recepcion_parcial'])
+def test_cambio_en_origen_con_oferta_y_cache_activa(monkeypatch, snapshot, cambio):
+    from datos.clientes import FuenteCacheada
+
+    stock = dict(sku='S1', bodega_id='BOD-BOG', fecha=snapshot.corte, existencia_final=2, salidas=1)
+    original = copia(snapshot, stock=[stock],
+                     facturas=[dict(factura_id='F1', cliente_id='C1', fecha_factura=date(2026, 4, 1),
+                                    fecha_vencimiento=date(2026, 5, 1), valor_total=100)],
+                     precios=[dict(sku='S1', fecha_vigencia=snapshot.corte, precio_lista=100)],
+                     costos=[dict(sku='S1', fecha_vigencia=snapshot.corte, costo_unitario=50)])
+    almacen, cliente, ident = preparar_flujo(monkeypatch, original)
+    vigente = original
+    fuente = FuenteCacheada(lambda corte: vigente)
+    monkeypatch.setattr(api, 'fuente', fuente)
+    monkeypatch.setattr(api.orquestador._evidencia, 'fuente', fuente)
+    ruta = f'/alertas/{ident}'
+    oferta = dict(accion_id='contacto_diagnostico', usuario='demo', rol='gerencia', version_paquete=1,
+                  contado=True, lineas=[dict(sku='S1', cantidad=2, descuento_pct=0)])
+    assert cliente.post(ruta+'/oferta', json=oferta).status_code == 200
+    if cambio == 'pago':
+        vigente = copia(original, pagos=[dict(factura_id='F1', fecha_pago=snapshot.corte, valor=40)])
+    else:
+        vigente = copia(original, stock=[dict(stock, existencia_final=3)])
+    assert fuente(snapshot.corte).version == original.version
+    respuesta = cliente.post(ruta+'/decision', json={**APROBAR, 'version_paquete': 2})
+    assert respuesta.status_code == 409 and 'datos cambiaron' in respuesta.text
+    assert fuente(snapshot.corte).version == vigente.version
+    assert not almacen.sandbox and not almacen.decisiones and almacen.bitacora_integra()

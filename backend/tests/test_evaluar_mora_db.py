@@ -8,7 +8,6 @@ import pytest
 from herramientas.evaluar_mora import evaluar, sembrado
 
 ADMIN = os.getenv('TEST_APP_ADMIN_URL')
-# KIT_DIR de .env es relativo a la raíz del repositorio.
 KIT = Path(__file__).resolve().parents[2] / os.getenv('KIT_DIR', 'data/Kit_Equipos')
 
 

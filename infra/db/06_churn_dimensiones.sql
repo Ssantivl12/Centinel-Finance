@@ -1,4 +1,3 @@
--- Compatible con bases existentes: columnas nuevas al final de cada vista.
 SET search_path TO centinela;
 CREATE OR REPLACE VIEW v_eventos_pedidos AS
 SELECT pedido_id, fecha, cliente_id, vendedor_id, ciudad, estado, canal FROM pedidos;

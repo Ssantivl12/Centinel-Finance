@@ -38,10 +38,8 @@ NOMBRE_TRAMO = {"16_30": "16 a 30 días", "31_60": "31 a 60 días", "mas_60": "m
 
 @dataclass(frozen=True)
 class UmbralesCartera:
-    dias_vencido_alerta: int = 15  # metricas.yaml: max_dias_vencido > 15
-    pct_concentracion: float = 10  # FIN-POL-004 sección 5
-    # Calibración del equipo, no de la política: con poca cartera vencida total, montos de miles de pesos pasaban del
-    # 10%. En el año del kit, 5 millones deja 3 de 8 concentraciones y escala 5 de 48 casos de más de 60 días.
+    dias_vencido_alerta: int = 15
+    pct_concentracion: float = 10
     monto_material_cop: int = 5_000_000
 
 
@@ -165,7 +163,6 @@ def detectar_cartera(conexion: psycopg.Connection, corte: date, umbrales: Umbral
         cubierta = (TipoAlerta.mora_creciente, cliente)
         if vencido:
             tramo = tramo_mora(fila["max_dias_vencido"])
-            # Clave propia al escalar: un caso que ya estaba en el Digest por debajo del monto también llega a la Bandeja.
             escala = tramo == "mas_60" and material
             clave = f"{cliente}:tramo:{tramo}" + (":escalado" if escala else "")
             detecciones.append(Deteccion(

@@ -12,7 +12,7 @@ def test_reutiliza_el_corte_hasta_refrescar_y_conserva_solo_los_ultimos(monkeypa
     assert fuente(DIA) is primero and lecturas == [DIA]
     fuente.refrescar()
     assert fuente(DIA) is not primero and lecturas == [DIA, DIA]
-    fuente(OTRO); fuente(DIA); fuente(TERCERO)  # OTRO es el menos reciente: sale de la caché
+    fuente(OTRO); fuente(DIA); fuente(TERCERO)
     fuente(DIA)
     fuente(OTRO)
     assert lecturas == [DIA, DIA, OTRO, TERCERO, OTRO]

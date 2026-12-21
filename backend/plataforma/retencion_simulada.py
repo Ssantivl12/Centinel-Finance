@@ -279,8 +279,6 @@ class SimulacionRetencion:
         ruta_id: RutaId = "ruta_original" if oferta.ventana == VENTANA_ORIGINAL else "ruta_recuperacion"
         if pedido.ruta_validada != ruta_id or pedido.compromisos:
             raise conflicto("falta_ruta_validada", "Logística debe validar la ruta de la ventana aceptada")
-        # La fecha original se conserva como referencia de puntualidad. Una cotización de recuperación
-        # ya incluye la nueva fecha aceptada por el cliente.
         abastecimiento = caso.abastecimiento
         if ruta_id == "ruta_recuperacion":
             self.quiebre.procesar(abastecimiento, AccionPedidoQuiebre(

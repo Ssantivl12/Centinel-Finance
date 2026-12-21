@@ -45,6 +45,6 @@ def test_sin_acciones_combinables_el_esquema_no_ofrece_planes():
     assert "planes" not in sin_pasos.model_fields
     con_pasos = roles.esquema_redaccion(["contacto", "oferta"], ["contacto"])
     assert "planes" in con_pasos.model_fields
-    with pytest.raises(pydantic.ValidationError):  # solo combina las acciones con pasos
+    with pytest.raises(pydantic.ValidationError):
         con_pasos.model_validate({"accion_recomendada": "oferta", "resumen": "x", "riesgos": [],
                                   "planes": [{"acciones": ["oferta"]}]})

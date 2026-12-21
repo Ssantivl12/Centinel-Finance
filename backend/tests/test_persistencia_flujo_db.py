@@ -39,7 +39,6 @@ def base_aislada():
                 PostgresSaver(c).setup()
             yield url
         finally:
-            # Cada Almacen conserva su conexión abierta: FORCE la cierra al eliminar la base.
             admin.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(nombre)))
 
 
@@ -62,7 +61,7 @@ def test_reinicio_en_pausa_y_con_decision_pendiente_no_duplica(base_aislada):
         orq=Orquestador(SinTransaccion(guion_ok()),almacen,evidencia(almacen),checkpointer=PostgresSaver(c))
         assert procesar_uno(almacen,orq)
         assert orq.en_pausa('A-0001')
-    almacen=Almacen(url)  # Nuevo proceso lógico: sin memoria del grafo anterior.
+    almacen=Almacen(url)
     assert almacen.trabajos[trabajo]['estado']=='completado'
     with psycopg.connect(url,autocommit=True,row_factory=dict_row,prepare_threshold=0) as c:
         c.execute('SET search_path TO centinela_app')
@@ -83,6 +82,12 @@ def test_reinicio_en_pausa_y_con_decision_pendiente_no_duplica(base_aislada):
     assert almacen.alertas['A-0001'].estado=='ejecutada'
     assert len(almacen.sandbox)==1 and len(almacen.decisiones)==1
     assert almacen.bitacora_integra()
+    with almacen.transaccion():
+        next(iter(almacen.sandbox.values()))["artefactos"][0]["estado"] = "realizada"
+        almacen.registrar("tarea_actualizada", "A-0001", {"estado": "realizada"})
+    nuevo = Almacen(url)
+    assert nuevo.bitacora_integra()
+    assert next(e for e in nuevo.bitacora if e.tipo == "accion_ejecutada").datos["artefactos"][0]["estado"] == "borrador"
     with almacen.transaccion():
         almacen.reiniciar(None)
     nuevo=Almacen(url)
@@ -117,10 +122,10 @@ def test_dos_procesos_comparten_estado_y_la_lectura_no_reescribe(base_aislada):
     version = _version(base_aislada)
     with a.transaccion():
         assert a.alertas['A-0001'].estado == 'nueva'
-    assert _version(base_aislada) == version  # solo lectura: ni estado ni auditoría nuevos
+    assert _version(base_aislada) == version
     with b.transaccion():
         b.cambiar_estado('A-0001', 'en_analisis', 'otro_proceso')
-    with a.transaccion():  # a no lo escribió: la versión cambió y vuelve a leer
+    with a.transaccion():
         assert a.alertas['A-0001'].estado == 'en_analisis'
         a.registrar('desde_a', None, {})
     with b.transaccion():
@@ -205,7 +210,7 @@ def test_churn_recupera_la_tarea_tras_perder_la_respuesta_y_reiniciar(base_aisla
         assert cliente_con_fallo.post(f"{caso}/eventos", json=aplicar).status_code == 500
     assert cliente.get(caso).json()["planes"][0]["tarea"] is None
 
-    cliente.post(f"{caso}/eventos", json=aplicar)  # El solicitante pierde la respuesta.
+    cliente.post(f"{caso}/eventos", json=aplicar)
 
     nuevo = Almacen(base_aislada)
     app_reiniciada = FastAPI()
@@ -343,3 +348,61 @@ def test_retencion_confirma_y_recupera_sin_duplicar_la_asignacion(base_aislada, 
     assert persistido.bitacora_integra()
     assert sum(e.tipo == "retencion_abastecimiento_comprometer" for e in persistido.bitacora) == 1
     assert sum(e.tipo == "retencion_simulada_confirmar_pedido" for e in persistido.bitacora) == 1
+
+
+def test_abonos_reversion_recaida_y_vigencia_sql(base_aislada):
+    from agentes.escenarios import bases_cartera
+    from agentes.riesgo_mora import HISTORIAL_FACTURAS, agrupar, variables
+    from agentes.vigencia import huella_cartera
+    from vigia.cartera import detectar_cartera
+    from vigia.resultados import RECUPERACION_MORA
+    import numpy as np
+
+    inicio, corte = date(2026, 3, 1), date(2026, 3, 8)
+    with psycopg.connect(base_aislada, autocommit=True) as c:
+        c.execute("""
+            CREATE SCHEMA centinela;
+            CREATE TABLE centinela.v_facturas AS SELECT 'C1'::text cliente_id, 'F1'::text factura_id,
+                date '2026-01-01' fecha_factura, date '2026-01-31' fecha_vencimiento, 100::numeric valor_total;
+            CREATE TABLE centinela.v_clientes_credito AS SELECT 'C1'::text cliente_id, 'Mayorista'::text segmento,
+                30 plazo_dias, 200::numeric cupo_credito;
+            CREATE TABLE centinela.v_pagos(factura_id text, fecha_pago date, valor numeric);
+        """)
+        almacen = Almacen(ejemplos=False)
+        almacen.fecha_simulada = corte
+        def barrer():
+            return almacen.detectar(lambda dia: detectar_cartera(c, dia))
+
+        def recuperado():
+            return c.execute(RECUPERACION_MORA, dict(cliente_id="C1", ejecucion=inicio, corte=corte)).fetchone()
+
+        [a] = barrer()
+        version = huella_cartera(bases_cartera(c, a))
+        assert version == huella_cartera(bases_cartera(c, a))
+        c.execute("INSERT INTO centinela.v_pagos VALUES ('F1','2026-03-04',10), ('F1','2026-03-12',100)")
+        assert recuperado() == (1, 0, 100, 10, 10)
+        assert version != huella_cartera(bases_cartera(c, a))
+        assert not barrer()
+        h = agrupar(c.execute(HISTORIAL_FACTURAS, dict(corte=corte, ventana=365)).fetchall())["C1"]
+        assert list(variables(h, np.array([inicio.toordinal(), corte.toordinal()]))[:, 4]) == [50, 45]
+        c.execute("INSERT INTO centinela.v_pagos VALUES ('F1','2026-02-12',20), ('F1','2026-03-05',30)")
+        assert recuperado() == (1, 0, 80, 40, 50)
+        c.execute("INSERT INTO centinela.v_pagos VALUES ('F1','2026-03-06',50)")
+        assert recuperado() == (1, 1, 80, 80, 100)
+        assert not barrer() and a.fin_senal == corte
+        almacen._restaurar(almacen._snapshot())
+        c.execute("INSERT INTO centinela.v_pagos VALUES ('F1','2026-03-07',-50)")
+        assert recuperado() == (1, 0, 80, 40, 50)
+        [nueva] = barrer()
+        assert nueva.alert_id != a.alert_id and a.alert_id in nueva.relacionadas
+        assert not barrer()
+        from agentes.consultas import TENDENCIA_DIAS_PAGO
+
+        def tendencia():
+            return c.execute(TENDENCIA_DIAS_PAGO, dict(cliente_id="C1", corte=date(2026, 3, 9))).fetchall()
+
+        assert tendencia() == []
+        c.execute("INSERT INTO centinela.v_pagos VALUES ('F1','2026-03-08',40), ('F1','2026-03-09',10)")
+        assert tendencia() == [('2026-01', 66, 1)]
+        c.execute("INSERT INTO centinela.v_pagos VALUES ('F1','2026-03-08',-10)")
+        assert tendencia() == [('2026-01', 67, 1)]

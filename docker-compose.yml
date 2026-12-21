@@ -23,6 +23,7 @@ services:
     command: ["python", "-m", "herramientas.migrar_plataforma"]
     environment:
       MIGRATION_DATABASE_URL: postgresql://centinela:${POSTGRES_PASSWORD}@db:5432/centinela
+      PGCONNECT_TIMEOUT: ${PGCONNECT_TIMEOUT:-10}
     volumes:
       - ./infra/db:/infra/db:ro
     depends_on:
@@ -34,6 +35,12 @@ services:
     environment:
       DATABASE_URL: postgresql://centinela_ro:${CENTINELA_RO_PASSWORD}@db:5432/centinela
       APP_DATABASE_URL: postgresql://centinela_app:${CENTINELA_APP_PASSWORD}@db:5432/centinela
+      PGCONNECT_TIMEOUT: ${PGCONNECT_TIMEOUT:-10}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      MARGEN_SIMULACION_PRICING: ${MARGEN_SIMULACION_PRICING:-1}
+      CENTINELA_IA: ${CENTINELA_IA:-anthropic}
+      CENTINELA_GPT_MODEL: ${CENTINELA_GPT_MODEL:-gpt-5.4-mini}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}

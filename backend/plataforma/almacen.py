@@ -5,6 +5,7 @@ ponytail: todo vive en memoria y se pierde al reiniciar; Plataforma lo reemplaza
 """
 
 import asyncio
+from copy import deepcopy
 import hashlib
 import json
 import logging
@@ -38,8 +39,6 @@ log = logging.getLogger(__name__)
 
 Monitor = Callable[[Alerta, date, int], Revision | None]
 
-# CENTINELA_DATOS_EJEMPLO carga otro archivo con el mismo formato (p. ej. herramientas/generar_datos_precios.py).
-# Es distinta de CENTINELA_DATOS, que elige la fuente (postgres o csv).
 DATOS_EJEMPLO = Path(os.environ.get("CENTINELA_DATOS_EJEMPLO") or Path(__file__).with_name("datos_ejemplo.json"))
 FECHA_INICIO = date(2025, 10, 1)
 FECHA_FIN = date(2026, 9, 30)
@@ -63,12 +62,10 @@ def _huella(anterior: str, cuerpo: dict[str, Any]) -> str:
 
 class Almacen:
     def __init__(self, app_url: str | None = None, ejemplos: bool = True) -> None:
-        # El grafo corre en otro hilo: el candado protege estados y la cadena de huellas.
         self._candado = threading.RLock()
         self._suscriptores: dict[asyncio.Queue, asyncio.AbstractEventLoop] = {}
         self._repositorio = RepositorioPostgres(app_url) if app_url else None
         self._local = threading.local()
-        # Estado y versión (actualizado_en) que la memoria comparte con la base tras la última transacción.
         self._sincronizado: dict[str, Any] | None = None
         self._version: datetime | None = None
         self.ejemplos = ejemplos
@@ -83,15 +80,10 @@ class Almacen:
         self.consultas = {c["query_id"]: ConsultaRegistrada.model_validate(c) for c in crudo["consultas"]}
         self.fecha_simulada = date.fromisoformat(crudo["fecha_corte"])
         self.bitacora: list[EventoBitacora] = []
-        # Memoria de decisiones: motivos de rechazo por "tipo:entidad".
         self.memoria: dict[str, list[RechazoPrevio]] = {}
-        # Acciones ejecutadas en sandbox, por clave de idempotencia "alerta:accion".
         self.sandbox: dict[str, dict[str, Any]] = {}
-        # Seguimiento comercial registrado por usuarios (contactos, observaciones, resultados).
         self.seguimientos: dict[str, list[Seguimiento]] = {}
-        # Verificaciones de resultado por alerta: también son las etiquetas de resultado para aprendizaje.
         self.verificaciones: dict[str, list[VerificacionResultado]] = {}
-        # Causas (tipo, clave) que se sumaron a otra alerta: cuentan como ya alertadas.
         self.fusionadas: set[tuple[TipoAlerta, str]] = set()
         self.decisiones: list[dict[str, Any]] = []
         self.hilos: dict[str, str] = {}
@@ -145,8 +137,6 @@ class Almacen:
                 if not self._repositorio:
                     yield
                     return
-                # Si la memoria sigue igual a lo último leído o escrito, la base solo envía el estado si otro
-                # proceso lo cambió desde entonces.
                 conocida=self._version if anterior==self._sincronizado else None
                 with self._repositorio.unidad(conocida) as (c,d,version):
                     self._local.conexion=c
@@ -154,7 +144,7 @@ class Almacen:
                     leido=self._snapshot() if d is not None else anterior if version is not None else None
                     yield
                     actual=self._snapshot()
-                    if actual!=leido:  # una consulta de solo lectura no reescribe el estado
+                    if actual!=leido:
                         version=self._repositorio.guardar(c,actual,self.bitacora)
                 self._sincronizado,self._version=actual,version
             except BaseException:
@@ -175,7 +165,6 @@ class Almacen:
             'estado':'pendiente','intentos':0,'lease_hasta':None})
         return clave
 
-    # --- reloj
     def avanzar(self, dias: int, vigia: Callable[[date], list[Deteccion]] | None = None,
                 monitor: Monitor | None = None) -> tuple[date, list[Alerta]]:
         """Atómico: si el Vigía o el monitor fallan, nada cambia. Con varios días se detecta una vez, en el día final;
@@ -189,7 +178,7 @@ class Almacen:
             self.registrar("reloj_avanzado", None, {"fecha_simulada": nueva.isoformat()})
             for alert_id, (seguimiento, consultas) in revisiones:
                 self._aplicar_seguimiento(alert_id, seguimiento, consultas)
-            creadas = [alerta for d in detecciones if (alerta := self._agregar(d)) is not None]
+            creadas = self._barrer_cartera(detecciones) if vigia is not None and movio else []
         self._publicar_creadas(creadas)
         return nueva, creadas
 
@@ -197,7 +186,7 @@ class Almacen:
         """Repite la detección del Vigía al día actual sin mover la fecha: recoge lo que la fuente agregó ese día."""
         with self._candado:
             detecciones = vigia(self.fecha_simulada) if vigia is not None else []
-            creadas = [alerta for d in detecciones if (alerta := self._agregar(d)) is not None]
+            creadas = self._barrer_cartera(detecciones) if vigia is not None else []
         self._publicar_creadas(creadas)
         return creadas
 
@@ -227,7 +216,6 @@ class Almacen:
             self.registrar("simulacion_reiniciada", None, {"fecha_simulada": self.fecha_simulada.isoformat()})
             return self.fecha_simulada
 
-    # --- verificación de resultado
     def fecha_ejecucion(self, alert_id: str) -> date | None:
         return next((date.fromisoformat(r["fecha_simulada"]) for clave, r in self.sandbox.items()
                      if clave.startswith(f"{alert_id}:") and "fecha_simulada" in r), None)
@@ -260,10 +248,25 @@ class Almacen:
         self.publicar("resultado_verificado", {"alert_id": alert_id, "horizonte_dias": seguimiento.horizonte_dias,
                                                "resultado": seguimiento.resultado})
 
-    # --- alertas
+    def _barrer_cartera(self, detecciones: list[Deteccion]) -> list[Alerta]:
+        """Solo un barrido completo permite certificar que una causa dejó de verse."""
+        from vigia.cartera import TIPOS_CARTERA
+        presentes = {(d.tipo, d.clave_causa) for d in detecciones}
+        self.fusionadas.intersection_update(presentes)
+        for a in self.alertas.values():
+            if a.tipo not in TIPOS_CARTERA or (a.episodio and not a.episodio.startswith("sql:")):
+                continue
+            if (a.tipo, a.clave_causa) not in presentes and a.fin_senal is None:
+                a.fin_senal = self.fecha_simulada
+                if a.estado_episodio in ("activo", "en_observacion"):
+                    a.estado_episodio = "recuperado"
+                self.registrar("senal_cartera_ausente", a.alert_id, {"corte": str(self.fecha_simulada)})
+        return [a for d in detecciones if (a := self._agregar(d)) is not None]
+
     def _abierta(self, tipo: TipoAlerta, clave_causa: str) -> Alerta | None:
         return next((a for a in self.alertas.values()
-                     if a.tipo == tipo and a.clave_causa == clave_causa and a.estado not in CERRADAS), None)
+                     if a.tipo == tipo and a.clave_causa == clave_causa and a.estado not in CERRADAS
+                     and a.estado_episodio in ("activo", "en_observacion")), None)
 
     def _fusionar(self, alerta: Alerta, deteccion: Deteccion) -> None:
         fusion = deteccion.fusion
@@ -280,13 +283,13 @@ class Almacen:
         self.publicar("alerta_fusionada", {"alert_id": alerta.alert_id, "tipo": deteccion.tipo})
 
     def _agregar(self, deteccion: Deteccion) -> Alerta | None:
-        # ponytail: una alerta por causa en cada simulación, aunque se haya rechazado; reabrirla cuando el problema
-        # vuelva tras resolverse llega con la verificación de resultado.
         causa = (deteccion.tipo, deteccion.clave_causa)
-        if causa in self.fusionadas or any((a.tipo, a.clave_causa) == causa for a in self.alertas.values()):
+        previas = [a for a in self.alertas.values() if (a.tipo, a.clave_causa) == causa]
+        if causa in self.fusionadas or any(a.fin_senal is None for a in previas):
             return None
+        anterior = max(previas, key=lambda a: (a.fecha_simulada, a.creada_en), default=None)
         if deteccion.suprimida_por and self._abierta(*deteccion.suprimida_por):
-            return None  # una alerta abierta ya cubre el caso (plan, sección 8: Bandeja si hay tendencia)
+            return None
         if deteccion.fusion and (destino := self._abierta(deteccion.fusion.tipo, deteccion.fusion.clave_causa)):
             self._fusionar(destino, deteccion)
             return None
@@ -294,6 +297,9 @@ class Almacen:
         alerta = deteccion.armar(f"A-{max(numeros, default=0) + 1:04d}")
         for consulta in deteccion.consultas:
             self.consultas[consulta.query_id] = consulta
+        alerta.episodio = f"sql:{alerta.alert_id}"
+        if anterior:
+            alerta.relacionadas.append(anterior.alert_id)
         self.alertas[alerta.alert_id] = alerta
         self.registrar("alerta_creada", alerta.alert_id, {
             "tipo": alerta.tipo, "clave_causa": alerta.clave_causa, "detector": alerta.detector.model_dump()})
@@ -302,6 +308,7 @@ class Almacen:
     def cambiar_estado(self, alert_id: str, hacia: EstadoAlerta, actor: str) -> Alerta:
         with self._candado:
             alerta = self.alertas[alert_id]
+            hacia = EstadoAlerta(hacia)
             if not transicion_valida(alerta.estado, hacia):
                 raise TransicionInvalida(f"No se puede pasar de {alerta.estado} a {hacia}")
             desde = alerta.estado
@@ -316,7 +323,7 @@ class Almacen:
             if self.alertas[alert_id].estado != EstadoAlerta.propuesta:
                 raise TransicionInvalida("Solo se decide sobre alertas en estado propuesta")
             paquete=self.paquetes.get(alert_id)
-            if paquete and decision.version_paquete is not None and decision.version_paquete!=paquete.version_paquete:
+            if not paquete or decision.version_paquete != paquete.version_paquete:
                 raise TransicionInvalida('La versión del paquete cambió; revise la propuesta actual')
             if self.alertas[alert_id].cerrada_por_recompra and decision.decision!='rechazar':
                 raise TransicionInvalida('El cliente ya recompró; esta propuesta quedó obsoleta')
@@ -329,7 +336,6 @@ class Almacen:
                 **decision.model_dump(mode='json')})
             return alerta
 
-    # --- memoria de decisiones
     @staticmethod
     def _clave_memoria(alerta: Alerta) -> str:
         return f"{alerta.tipo}:{alerta.entidad.entidad_id}"
@@ -342,7 +348,6 @@ class Almacen:
     def rechazos(self, alerta: Alerta) -> list[RechazoPrevio]:
         return list(self.memoria.get(self._clave_memoria(alerta), []))
 
-    # --- bitácora encadenada
     def registrar_uso_ia(self, datos: dict[str, Any]) -> None:
         """Si la base no está disponible, el uso queda en el log: perder el registro es mejor que perder la respuesta
         ya pagada del modelo."""
@@ -357,7 +362,7 @@ class Almacen:
     def registrar(self, tipo: str, alert_id: str | None, datos: dict[str, Any]) -> EventoBitacora:
         with self._candado:
             anterior = self.bitacora[-1].huella if self.bitacora else HUELLA_INICIAL
-            cuerpo = {"secuencia": len(self.bitacora) + 1, "tipo": tipo, "alert_id": alert_id, "datos": datos, "en": _ahora()}
+            cuerpo = {"secuencia": len(self.bitacora) + 1, "tipo": tipo, "alert_id": alert_id, "datos": deepcopy(datos), "en": _ahora()}
             evento = EventoBitacora(**cuerpo, huella_anterior=anterior, huella=_huella(anterior, cuerpo))
             self.bitacora.append(evento)
             return evento
@@ -371,7 +376,6 @@ class Almacen:
             anterior = e.huella
         return True
 
-    # --- eventos en vivo
     def suscribir(self) -> asyncio.Queue:
         cola: asyncio.Queue = asyncio.Queue(maxsize=100)
         self._suscriptores[cola] = asyncio.get_running_loop()
@@ -381,7 +385,6 @@ class Almacen:
         self._suscriptores.pop(cola, None)
 
     def publicar(self, evento: str, datos: dict[str, Any]) -> None:
-        # Puede llamarse desde el hilo del grafo: cada cola se alimenta dentro de su propio event loop.
         for cola, loop in list(self._suscriptores.items()):
             try:
                 loop.call_soon_threadsafe(self._encolar, cola, (evento, datos))

@@ -14,14 +14,13 @@ from datos.clientes import evidencia
 VERSION = 'control-descuentos-1'
 REGIONES = {'Barranquilla': 'Caribe', 'Cartagena': 'Caribe', 'Bogotá': 'Centro', 'Bucaramanga': 'Oriente',
             'Cali': 'Occidente', 'Medellín': 'Antioquia y Eje Cafetero', 'Pereira': 'Antioquia y Eje Cafetero'}
-# valor_neto viene redondeado a pesos: diferencias menores no son un descuento adicional.
 TOLERANCIA_PP = 0.05
 SEMANAS_HISTORIAL = 12
 
 
 @dataclass(frozen=True)
 class Reglas:
-    topes: dict[str, tuple[float, float]]  # segmento: (sin aprobación, con aprobación especial)
+    topes: dict[str, tuple[float, float]]
     marca: str
     semanas_consecutivas: int
     vigente_desde: date
@@ -71,7 +70,6 @@ def _lineas(snapshot) -> pd.DataFrame:
                        right_on='fecha_vigencia', by='sku', direction='backward') \
         .drop(columns='fecha_vigencia').rename(columns={'precio_lista': 'lista_vigente'})
     df['bruto_lista'] = df.cantidad*df.lista_vigente
-    # El descuento efectivo incluye el que se da bajando el precio unitario sin registrarlo.
     df['descuento_efectivo_pct'] = 100*(1-df.valor_neto/df.bruto_lista)
     df['precio_fuera_lista'] = (df.precio_unitario-df.lista_vigente).abs() > .5
     df['margen_cop'] = df.valor_neto-df.cantidad*df.costo_unitario
@@ -90,16 +88,12 @@ def _evaluar(t: pd.DataFrame, r: Reglas) -> pd.DataFrame:
     d = t.descuento_efectivo_pct
     exceso_sin = d - t.tope_sin
     exceso_especial = d - t.tope_con
-    # La frontera incluye la tolerancia. Descarta el ruido del cálculo binario antes de comparar.
     t['sobre_tope_sin_aprobacion'] = exceso_sin.round(12).gt(TOLERANCIA_PP) & ~t.aprobada
     t['sobre_tope_especial'] = exceso_especial.round(12).gt(TOLERANCIA_PP)
-    # El control es de descuentos. Una venta bajo costo con descuento dentro del tope viene del precio
-    # de lista o del costo, no de la práctica del vendedor: se informa aparte y no reprueba la semana.
     t['fuera_politica'] = t.sobre_tope_sin_aprobacion | t.sobre_tope_especial
     exceso = exceso_especial.where(t.aprobada, exceso_sin)
     t['exceso_cop'] = (t.bruto_lista*exceso.clip(lower=0)/100).where(t.fuera_politica, 0)
     t['perdida_bajo_costo_cop'] = (-t.margen_cop).where(t.bajo_costo & t.fuera_politica, 0)
-    # Sin margen negativo y dentro del tope especial: la política permitía pedir aprobación.
     t['aprobable'] = t.fuera_politica & ~t.bajo_costo & ~t.sobre_tope_especial
     return t
 
@@ -199,7 +193,6 @@ def evidencia_vendedor(snapshot, vendedor_id: str, fin: date) -> list:
                           'resultado': 'NO PASA' if semana.fuera_politica.any() else 'PASA'})
     consultas.append(evidencia('historial_control_descuentos', snapshot.corte, historial, parametros))
 
-    # Beneficio: la racha actual (mínimo 4 y máximo 13 semanas) frente al mismo número de semanas previas.
     semanas = min(13, max(4, fila['semanas_consecutivas_no_pasa']))
     desde = fin-timedelta(days=7*semanas-1); base_desde = desde-timedelta(days=7*semanas)
     periodo = t[(t.fecha >= pd.Timestamp(desde)) & (t.fecha <= pd.Timestamp(fin))]
@@ -264,7 +257,6 @@ def evidencia_vendedor(snapshot, vendedor_id: str, fin: date) -> list:
     clientes.sort(key=lambda c: -c['exceso_descuento_cop'])
     consultas.append(evidencia('clientes_fuera_politica', snapshot.corte, clientes[:10], parametros))
 
-    # Mismo precio fuera de lista en varios vendedores: posible precio mal cargado, no exime el control.
     fuera_lista = periodo[periodo.precio_fuera_lista & periodo.fuera_politica]
     patron = []
     for (sku, precio), g in fuera_lista.groupby(['sku', 'precio_unitario']):

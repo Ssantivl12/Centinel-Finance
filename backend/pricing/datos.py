@@ -16,7 +16,6 @@ SEGMENTOS = ('Grandes superficies', 'Mayoristas', 'Minoristas', 'Institucional')
 CANALES = ('Asesor en campo', 'Televenta', 'Portal B2B')
 CATEGORICAS = ['sku', 'bodega_id', 'linea', 'clase_abc', 'proveedor_id']
 MIX = [f'segmento_{i}' for i in range(len(SEGMENTOS))] + [f'canal_{i}' for i in range(len(CANALES))]
-# precio_indice es la única variable que el optimizador mueve; el resto describe el contexto al corte.
 FEATURES = CATEGORICAS + ['precio_indice', 'log_lista_referencia', 'dia_semana', 'mes',
     'dia_mes', 'tendencia_dias', 'media_7d', 'media_28d', 'descuento_28d', *[f'{x}_28d' for x in MIX]]
 VERSION = 'pricing-diario-2'
@@ -42,7 +41,6 @@ class DatosPricing:
         ids = self.tablas['pedidos']['pedido_id']
         self.tablas['pedidos_detalle'] = self.tablas['pedidos_detalle'].loc[
             lambda d: d.pedido_id.isin(ids)].copy()
-        # Nunca persistir nombres del catálogo en el modelo ni en sus metadatos.
         for nombre in ('clientes', 'productos'):
             self.tablas[nombre] = self.tablas[nombre].drop(columns=['nombre'], errors='ignore')
 
@@ -61,7 +59,6 @@ def cargar_csv(kit: Path, corte: date):
 
 
 def cargar_postgres(url: str, corte: date):
-    # Nombres fijos, sin SQL enviado por el consumidor. Solo vistas RO.
     campos = {'costos_proveedor':'fecha_vigencia', 'lista_precios':'fecha_vigencia',
               'pedidos':'fecha', 'clientes':'fecha_alta', 'inventario_diario':'fecha'}
     tablas = {}
@@ -120,7 +117,6 @@ def panel_diario(datos: DatosPricing):
     for col in ['existencia_inicial', 'existencia_final']:
         panel[col] = pd.to_numeric(panel[col])
     panel['stock_conocido'] = panel[['existencia_inicial','existencia_final']].notna().all(axis=1)
-    # Un día sin stock (o sin dato) no revela demanda: la venta quedó limitada por inventario.
     panel['censurado_stock'] = ~panel.stock_conocido | (panel.existencia_inicial <= 0) | (panel.existencia_final <= 0)
 
     pedidos = t['pedidos'].loc[lambda x: x.estado != 'Cancelado'].copy()

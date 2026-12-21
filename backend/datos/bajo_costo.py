@@ -14,9 +14,9 @@ from datos.descuentos import TOLERANCIA_PP, _lineas
 from datos.descuentos import reglas as reglas_descuentos
 
 VERSION = 'ventas-bajo-costo-2'
-DIAS_APORTE = 30          # ventana para medir lo que aporta el vendedor
-DIAS_CIERRE = 7           # días sin ventas bajo costo para dar el episodio por normalizado
-GRAVEDAD = ((5.0, 'alta'), (1.0, 'media'))   # % del margen de 30 días del vendedor; por debajo, baja
+DIAS_APORTE = 30
+DIAS_CIERRE = 7
+GRAVEDAD = ((5.0, 'alta'), (1.0, 'media'))
 CAUSAS = {
     'precio_fuera_de_lista': 'facturó por debajo del precio de lista sin descuento que lo explique',
     'descuento_sobre_tope': 'dio un descuento mayor al tope de su segmento',
@@ -102,7 +102,6 @@ def hechos(snapshot, vendedor: str, desde: date) -> list:
     pct_dia = round(100*float(propias_hoy.perdida_cop.sum())/margen_30, 2) if margen_30 > 0 else None
     pct_episodio = round(100*float(episodio_.perdida_cop.sum())/margen_30, 2) if margen_30 > 0 else None
     causas = propias_hoy.groupby('causa').perdida_cop.sum().sort_values(ascending=False)
-    # Mismo SKU al mismo precio por otros vendedores hoy: posible precio mal cargado, no solo una práctica personal.
     otros = set()
     fuera = hoy.loc[hoy.causa == 'precio_fuera_de_lista']
     for (sku, precio), g in fuera.groupby(['sku', fuera.precio_unitario.round()]):

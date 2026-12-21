@@ -11,7 +11,7 @@ from agentes.modelos import Respuesta
 from contratos.chat import TurnoChat
 from plataforma import app as api
 from plataforma import soporte
-from tests.test_retencion import snapshot  # noqa: F401  (fixture)
+from tests.test_retencion import snapshot  # noqa: F401
 
 CORTE = date(2026, 6, 1)
 
@@ -46,7 +46,6 @@ class ClaudeGuionado:
 
 @pytest.fixture(autouse=True)
 def _sin_indice_vectorial(monkeypatch):
-    # Sin base, la búsqueda de políticas usa el respaldo por texto del catálogo.
     for var in ('DATABASE_URL', 'POLITICAS_DATABASE_URL'):
         monkeypatch.delenv(var, raising=False)
 
@@ -120,7 +119,7 @@ def test_controles_y_alertas_se_registran_como_tablas_planas(snapshot):
     nombres = {q.nombre: q for q in r.consultas}
     assert {'control_cartera', 'control_cartera_tramos', 'resumen_alertas'} <= set(nombres)
     assert 'detalle' not in nombres['control_cartera_tramos'].columnas
-    assert len(claude.llamadas[1]['mensajes'][-1]['content']) == 2  # ambos resultados en un solo mensaje
+    assert len(claude.llamadas[1]['mensajes'][-1]['content']) == 2
 
 
 def test_ultima_vuelta_pide_respuesta_sin_herramientas(snapshot):
@@ -137,7 +136,7 @@ def test_chat_sin_modelo_disponible_responde_con_el_catalogo(monkeypatch, snapsh
     monkeypatch.setattr(api.almacen, 'fecha_simulada', CORTE)
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'invalida')
     caido = ClaudeGuionado(FalloAgente('modelo_no_disponible', 'La API de Claude respondió 401'))
-    monkeypatch.setattr(soporte, 'ClaudeAnthropic', lambda **kw: caido)
+    monkeypatch.setattr(soporte, 'cliente_modelo', lambda registro: caido)
     r = TestClient(api.app).post('/chat', json={'pregunta': 'Margen por línea'})
     assert 'event: respuesta' in r.text and 'event: error' not in r.text
     assert '"modo":"catalogo"' in r.text.replace(' ', '') and 'disponible en este momento' in r.text
@@ -161,7 +160,7 @@ def test_clasificador_que_declina_bloquea_y_uno_invalido_deja_decidir_al_asisten
                               alcance=FalloAgente('respuesta_invalida', 'esquema'))
     r, _ = correr(responder('Hola', [], contexto(snapshot), invalido))
     assert r.categoria is None and len(invalido.llamadas) == 1
-    assert 'Alcance:' in invalido.llamadas[0]['sistema']  # la regla de alcance sigue en el asistente
+    assert 'Alcance:' in invalido.llamadas[0]['sistema']
 
 
 def test_el_seguimiento_se_clasifica_con_la_conversacion_previa(snapshot):

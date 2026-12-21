@@ -5,3 +5,12 @@
 .env
 .env.*
 artifacts
+**/.env
+**/.env.*
+**/*.pyc
+**/*.log
+**/.pytest-local-*
+**/.mypy_cache
+**/.coverage*
+plataforma/datos_precios.json
+tests

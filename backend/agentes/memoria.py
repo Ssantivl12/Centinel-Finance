@@ -45,12 +45,12 @@ def memoria(almacen, alerta: Alerta, limite: int = LIMITE) -> tuple[list[Precede
     for alert_id, decisiones in por_alerta.items():
         final = next((d for d in reversed(decisiones) if d.get('decision') in ('aprobar', 'rechazar')), None)
         if final is None:
-            continue  # editada pero todavía sin decidir
+            continue
         otra = almacen.alertas[alert_id]
         edicion = next((d for d in reversed(decisiones) if d.get('decision') == 'editar'), None)
         rechazada = final['decision'] == 'rechazar'
         estado = 'rechazada' if rechazada else 'editada' if edicion else 'aprobada'
-        paquete = almacen.paquetes.get(alert_id)  # decisiones anteriores a este registro no guardaban la recomendación
+        paquete = almacen.paquetes.get(alert_id)
         recomendada = final.get('accion_recomendada') or (paquete.recomendacion.estratega_accion_id if paquete else None)
         resultado = _resultado(almacen, alert_id)
         cercania = ('mismo_caso' if alert_id == alerta.alert_id else

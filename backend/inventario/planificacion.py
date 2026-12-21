@@ -41,7 +41,6 @@ def planificar(datos, pronostico, metadata, corte, *, dias_adicionales=None):
         raise ValueError('Se requiere inventario exacto al corte; no se arrastra una foto obsoleta')
     pendientes = datos.pendientes(corte)
     catalogo = datos.productos.set_index('sku')
-    # Para replay previo a la foto final se reconstruye ABC, también en la política.
     abc_historica = al_corte(datos.diario, corte).set_index(['sku', 'bodega_id']).clase_abc_historica
     resultados = []
     for (sku, bodega), grupo in pronostico.groupby(['sku', 'bodega_id'], sort=True):
@@ -63,7 +62,6 @@ def planificar(datos, pronostico, metadata, corte, *, dias_adicionales=None):
             seguridad_dias = cobertura[clase] + dias_adicionales.get((sku, bodega), 0)
             seguridad = math.ceil(demanda / dias * seguridad_dias)
             pendiente = int(del_mes.cantidad_pendiente.sum())
-            # Fórmula solicitada, conservada sin truncar para explicar excesos.
             neta = demanda + seguridad - saldo - pendiente
             necesidad_total = max(0, math.ceil(demanda_unidades + seguridad - saldo))
             adicional = max(0, necesidad_total - pendiente)
@@ -73,7 +71,7 @@ def planificar(datos, pronostico, metadata, corte, *, dias_adicionales=None):
             for i, orden in enumerate(ordenes):
                 asignada = min(int(orden.cantidad_pendiente), restante)
                 if i == len(ordenes) - 1:
-                    asignada = restante  # Si falta, aumenta esta OC; no crea otra por el mismo incremento.
+                    asignada = restante
                 restante -= asignada
                 ajustes.append(reajustar(orden, asignada,
                     f'Necesidad del periodo: {necesidad_total} unidades; asignación por fecha esperada y oc_id.'))
@@ -96,7 +94,7 @@ def planificar(datos, pronostico, metadata, corte, *, dias_adicionales=None):
                 cantidad_recomendada_a_comprar=adicional, cantidad_orden_nueva=nueva,
                 cantidad_total_a_recibir_recomendada=necesidad_total,
                 inventario_final_proyectado=final, reajustes_ordenes=ajustes, advertencias=advertencias))
-            saldo = final  # Inventario se consume y arrastra; no se reutiliza la foto inicial cada mes.
+            saldo = final
         fuera = oc.loc[(oc.fecha_esperada <= corte) | (oc.fecha_esperada > grupo.fin.max())]
         resultados.append(PlanSkuBodega(sku=sku, bodega_id=bodega, clase_abc=clase, fuente_clase_abc=fuente_abc,
             inventario_actual=actual, ordenes_pendientes_total=int(oc.cantidad_pendiente.sum()),

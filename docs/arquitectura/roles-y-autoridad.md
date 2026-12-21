@@ -29,7 +29,7 @@ Una oferta usa precios y costos vigentes observados, calcula venta neta, margen 
 ## Versiones, aprobación y resultados
 
 - Guardar una nota/plazo o añadir/reemplazar la oferta crea una nueva versión. Se consulta lo guardado en el detalle y se aprueba la versión vigente.
-- `aprobar` no acepta parámetros distintos de los guardados. Las alertas con `data_version` exigen versión, fecha y huella vigentes. Las de cartera SQL carecen de esa huella. La invalidación automática por fecha y datos queda pendiente. Editar nunca crea artefactos.
+- Toda decisión exige la versión revisada. `aprobar` conserva los parámetros guardados. Se comprueban corte, episodio, política y datos al decidir y al ejecutar, incluida la evidencia SQL. Editar crea una versión pendiente de aprobación.
 - La ejecución guarda versión, actor, parámetros y artefactos. Repetirla no los duplica. Una tarea dependiente requiere que los pasos previos estén realizados en orden cronológico.
 - Aprobar, generar artefactos y realizar un contacto son hechos diferentes. `/seguimientos` guarda contactos/observaciones; el monitor de resultados comienza con la fecha de ejecución sandbox.
 - Churn observa recompra, ventas y margen a 7/30/60 días; cartera observa recuperación y persistencia del disparador. El monitor genera revisiones hasta el fin del dataset.

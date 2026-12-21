@@ -80,7 +80,6 @@ def main():
             if not filas:
                 raise ValueError(f'No hay políticas de {args.modulo} vigentes al {args.corte}')
             origen = Path(args.directorio) if args.directorio else None
-            # Una exportación contiene campos derivados y nunca debe sustituir los originales.
             origen = (origen or Path(os.getenv('POLITICAS_DIR') or DIRECTORIO_DEFAULT)).resolve()
             if args.salida.resolve().is_relative_to(origen):
                 raise ValueError('La salida debe estar fuera del directorio de políticas originales')

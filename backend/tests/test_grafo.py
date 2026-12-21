@@ -9,7 +9,7 @@ from contratos.paquete import DecisionHumana
 from plataforma.app import almacen
 from tests.falsos import ClaudeFalso, analisis_inventado, analisis_ok, decisor_ok, guion_ok
 
-GERENCIA = {"usuario": "gerencia.general", "rol": "gerencia"}
+GERENCIA = {"version_paquete": 1, "usuario": "gerencia.general", "rol": "gerencia"}
 
 
 def _evidencia_ejemplo(alerta, escenario):

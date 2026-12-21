@@ -6,7 +6,7 @@ Revisado el 2026-10-03 contra `main` (`908ef09`). Detección, grafo, registro co
 
 La [simulación de diagnóstico](simulacion-diagnostico.md) reproduce la misma ausencia con una restricción financiera, un faltante del SKU habitual o una causa abierta. Incluye revisión por evidencia tardía y recuperación de tareas.
 
-Documentos de esta carpeta: [alcance y límites](alcance-y-limitaciones.md), [datos y reglas](datos-y-reglas.md) y [replay del kit](evaluacion-kit.json). La [arquitectura general](../../arquitectura-actual.md) explica cómo llega la alerta a la API.
+Documentos de esta carpeta: [alcance y límites](alcance-y-limitaciones.md), [datos y reglas](datos-y-reglas.md) y [replay del kit](evaluacion-kit.json). La [arquitectura general](../../arquitectura/README.md) explica cómo llega la alerta a la API.
 
 ## Qué ocurre de principio a fin
 
@@ -43,4 +43,4 @@ uv run python -m herramientas.evaluar_churn --kit ../data/Kit_Equipos --corte 20
 uv run pytest tests/test_churn_ampliado.py tests/test_retencion.py
 ```
 
-`infra/db/06_churn_dimensiones.sql` añade canal y proveedor a las vistas usadas en Postgres; el servicio de migraciones lo aplica a bases existentes. Los resultados SQL y el contraste multisemilla anteriores están en [cumplimiento](../../cumplimiento-kit.md); no se repitieron durante esta revisión documental. Los umbrales exploratorios deben calibrarse antes de llevarlos a Bandeja. Consulta [operación](../../operacion-y-validacion.md) para configurar las fuentes.
+`infra/db/06_churn_dimensiones.sql` añade canal y proveedor a las vistas usadas en Postgres; el servicio de migraciones lo aplica a bases existentes. Los resultados SQL y el contraste multisemilla anteriores están en [cumplimiento](../../reto/cumplimiento-kit.md); no se repitieron durante esta revisión documental. Los umbrales exploratorios deben calibrarse antes de llevarlos a Bandeja. Consulta [operación](../../operacion/configuracion.md) para configurar las fuentes.

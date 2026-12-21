@@ -4,8 +4,9 @@ from pathlib import Path
 
 import pytest
 
-# Las pruebas nunca toman las conexiones ni las claves del .env de la raíz.
 os.environ['CENTINELA_ENV_FILE'] = ''
+for variable in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'TYPESAFE_API_KEY', 'CENTINELA_IA', 'CENTINELA_GPT_MODEL'):
+    os.environ.pop(variable, None)
 
 from contratos.alerta import EstadoAlerta
 from contratos.paquete import DecisionPackage
@@ -17,7 +18,6 @@ PAQUETE_A0001 = Path(__file__).parent / "datos" / "paquete_a0001.json"
 
 @pytest.fixture(autouse=True)
 def _estado_limpio(monkeypatch):
-    # Con DATABASE_URL y clave de Claude en el entorno, ninguna prueba usa el Vigía ni Claude reales.
     monkeypatch.setattr(aplicacion, "vigia", None)
     monkeypatch.setattr(aplicacion, "monitor", None)
     monkeypatch.setattr(aplicacion, "orquestador", None)

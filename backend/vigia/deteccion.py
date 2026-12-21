@@ -23,6 +23,5 @@ class Deteccion:
     clave_causa: str
     consultas: list[ConsultaRegistrada]
     armar: Callable[[str], Alerta]
-    # Una alerta abierta con este tipo y causa ya cubre el caso: la detección se descarta.
     suprimida_por: tuple[TipoAlerta, str] | None = None
     fusion: Fusion | None = None

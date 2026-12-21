@@ -49,10 +49,10 @@ class Datos:
 @pytest.fixture
 def datos():
     d = Datos()
-    d.linea(DIA, "V01", descuento=0, precio=50.0)                    # precio fuera de lista: 10×(60−50) = 100
-    d.linea(DIA, "V02", descuento=0, precio=50.0)                    # mismo precio: posible precio mal cargado
-    d.linea(DIA, "V03", descuento=45.0)                              # 45% con tope 10%: 10×(60−55) = 50
-    d.linea(DIA, "V04", descuento=5.0, costo=98.0, sku="P2")         # lista que no cubre el costo: 10×(98−95) = 30
+    d.linea(DIA, "V01", descuento=0, precio=50.0)
+    d.linea(DIA, "V02", descuento=0, precio=50.0)
+    d.linea(DIA, "V03", descuento=45.0)
+    d.linea(DIA, "V04", descuento=5.0, costo=98.0, sku="P2")
     return d
 
 
@@ -69,7 +69,7 @@ def test_hechos_dicen_quien_cuanto_y_si_es_mucho(datos):
     r = filas(por_nombre(consultas, "resumen_bajo_costo_vendedor"))[0]
     assert r["perdida_dia_cop"] == 100 and r["otros_vendedores_mismo_precio"] == "V02"
     assert r["lineas_atribuibles_al_vendedor"] == 1 and r["vendedores_activos"] == 4
-    assert r["margen_30d_cop"] == 30*350-100             # 30 días de 10 × (95 − 60), menos la pérdida del día
+    assert r["margen_30d_cop"] == 30*350-100
     assert r["perdida_dia_pct_margen_30d"] == round(100*100/r["margen_30d_cop"], 2) and r["gravedad"] == "baja"
 
 
@@ -83,7 +83,7 @@ def test_toda_perdida_notifica_al_gerente_sin_culpar_por_lista_desactualizada(da
     assert alertas["V01"].informe.generado_por == "plantilla" and "V02 usó el mismo precio" in alertas["V01"].informe.quien
     assert "Comercial debe revisar el precio" in alertas["V04"].informe.quien
     assert sum(e.tipo == "notificacion_gerente" for e in almacen.bitacora) == 4
-    assert vigia.barrer(almacen, datos.snapshot(DIA)) == []           # mismo día: no se repite
+    assert vigia.barrer(almacen, datos.snapshot(DIA)) == []
 
 
 def test_otra_venta_actualiza_el_mismo_expediente_y_cierra_sin_repetir(datos):
@@ -146,10 +146,12 @@ def test_api_no_manda_la_notificacion_a_agentes_y_el_gerente_la_marca_revisada(m
     cliente = TestClient(api.app)
     creadas = cliente.post("/simulacion/evaluar").json()["alertas_creadas"]
     ident = next(i for i in creadas if almacen.alertas[i].tipo == "venta_bajo_costo" and almacen.alertas[i].bandeja == "bandeja")
-    assert almacen.alertas[ident].estado == "nueva"                # no entra al grafo de agentes
-    r = cliente.post(f"/alertas/{ident}/revisada", json={"usuario": "cfo.demo", "rol": "gerencia", "nota": "Hablé con V01"})
+    assert almacen.alertas[ident].estado == "nueva"
+    version = almacen.alertas[ident].informe.generado_en.isoformat()
+    assert cliente.post(f"/alertas/{ident}/revisada", json={"usuario": "cfo.demo", "rol": "gerencia"}).status_code == 422
+    r = cliente.post(f"/alertas/{ident}/revisada", json={"informe_generado_en": version, "usuario": "cfo.demo", "rol": "gerencia", "nota": "Hablé con V01"})
     assert r.status_code == 200 and r.json()["estado_episodio"] == "cerrado"
-    assert cliente.post(f"/alertas/{ident}/revisada", json={"usuario": "x", "rol": "comercial"}).status_code == 403
+    assert cliente.post(f"/alertas/{ident}/revisada", json={"informe_generado_en": version, "usuario": "x", "rol": "comercial"}).status_code == 403
 
 
 def _de_vendedor(vendedor="V01"):
@@ -167,7 +169,7 @@ def test_segunda_venta_del_mismo_dia_avisa_y_no_repite_por_cambios_ajenos(datos)
     assert alerta.informe.generado_en != primera_version
     avisos = [e for e in almacen.bitacora if e.tipo == 'notificacion_gerente' and e.alert_id == alerta.alert_id]
     assert len(avisos) == 2 and avisos[-1].datos['perdida_dia_cop'] == 300
-    datos.linea(DIA, "V02")  # cambia la huella de la fuente, pero no sus ventas con pérdida
+    datos.linea(DIA, "V02")
     vigia.barrer(almacen, datos.snapshot(DIA))
     assert len([e for e in almacen.bitacora if e.tipo == 'notificacion_gerente']) == 5
 
@@ -178,9 +180,9 @@ def test_revisar_y_restaurar_no_reabre_las_mismas_ventas_pero_si_una_nueva(datos
     vigia.barrer(almacen, datos.snapshot(DIA))
     alerta = _de_vendedor()
     cliente = TestClient(api.app)
-    entrada = {'usuario': 'gerente', 'rol': 'gerencia', 'nota': 'Revisado con Comercial'}
+    entrada = {'usuario': 'gerente', 'rol': 'gerencia', 'nota': 'Revisado con Comercial',
+               'informe_generado_en': alerta.informe.generado_en.isoformat()}
     assert cliente.post(f'/alertas/{alerta.alert_id}/revisada', json=entrada).status_code == 200
-    # La deduplicación sobrevive a serialización/reinicio, no depende de caché del proceso.
     almacen._restaurar(almacen._snapshot())
     assert vigia.barrer(almacen, datos.snapshot(DIA)) == []
     assert _de_vendedor().estado_episodio == 'cerrado'
@@ -198,7 +200,8 @@ def test_nueva_venta_despues_de_revision_en_otro_dia_abre_episodio(datos):
     almacen.fecha_simulada = DIA
     vigia.barrer(almacen, datos.snapshot(DIA))
     anterior = _de_vendedor()
-    TestClient(api.app).post(f'/alertas/{anterior.alert_id}/revisada', json={'usuario': 'gerente', 'rol': 'gerencia'})
+    TestClient(api.app).post(f'/alertas/{anterior.alert_id}/revisada', json={'usuario': 'gerente', 'rol': 'gerencia',
+        'informe_generado_en': anterior.informe.generado_en.isoformat()})
     datos.linea(DIA+timedelta(days=1), 'V01', precio=40, descuento=0)
     almacen.fecha_simulada += timedelta(days=1)
     [nuevo] = vigia.barrer(almacen, datos.snapshot(almacen.fecha_simulada))
@@ -211,7 +214,7 @@ def test_facturado_excluye_canceladas_pendientes_empate_y_ventas_futuras():
     for estado in ('Cancelado', 'Pendiente de despacho'):
         d.linea(DIA, 'V01', precio=40, descuento=0)
         d.pedidos[-1]['estado'] = d.lineas[-1]['estado'] = estado
-    d.linea(DIA, 'V01', precio=60, descuento=0)  # igual al costo, no hay pérdida
+    d.linea(DIA, 'V01', precio=60, descuento=0)
     d.linea(DIA+timedelta(days=1), 'V01', precio=40, descuento=0)
     assert b.ventas_del_dia(d.snapshot(DIA)).empty
     assert len(b.ventas_del_dia(d.snapshot(DIA+timedelta(days=1)))) == 1
@@ -267,7 +270,7 @@ def test_api_inmediata_no_invoca_otros_detectores_y_publica_antes_del_modelo(mon
     assert len(claude.llamadas) == 4
     assert all(t['estado'] == 'completado' for t in almacen.trabajos.values())
     assert cliente.post('/ventas/evaluar').json()['alertas_creadas'] == []
-    assert len(claude.llamadas) == 4  # relectura idempotente, también para el gasto del modelo
+    assert len(claude.llamadas) == 4
 
 
 def test_api_sin_fuente_y_revision_con_version_obsoleta(monkeypatch, datos):
@@ -311,7 +314,6 @@ def test_perdidas_no_se_presentan_como_dinero_en_riesgo(datos):
 def test_no_acepta_otro_vendedor_ni_precios_de_producto_como_aporte(datos):
     otro = ClaudeFalso({'InformeLLM': [_informe(quien='V99 hizo esta venta.')] * 2})
     assert redactar(_consultas(datos), otro).generado_por == 'plantilla'
-    # 50 existe como precio unitario, pero no como margen de este vendedor.
     cifra_cruzada = ClaudeFalso({'InformeLLM': [_informe(aporte_del_vendedor='Aportó $ 50 de margen bruto.')] * 2})
     assert redactar(_consultas(datos), cifra_cruzada).generado_por == 'plantilla'
 
@@ -330,12 +332,19 @@ def test_cola_restaurada_redacta_sin_orquestador_y_fallo_no_gasta_de_nuevo(monke
     assert procesar_uno(almacen, None)
     assert _de_vendedor().informe.generado_por == 'plantilla' and _de_vendedor().informe.redaccion_intentada
     assert not procesar_uno(almacen, None)
-    # Aun si vuelve a evaluarse, los informes con intento agotado no se vuelven a encolar.
     almacen.alertas = {alerta.alert_id: _de_vendedor()}
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'clave-falsa-de-prueba')
     monkeypatch.setattr(api, 'fuente', lambda corte: datos.snapshot(corte))
     monkeypatch.setattr(api, 'orquestador', None)
-    # Solo conservar ventas del vendedor ya notificado en esta lectura.
     datos.lineas = [l for l in datos.lineas if l['vendedor_id'] == 'V01']
     assert TestClient(api.app).post('/ventas/evaluar').status_code == 200
     assert len(caido.llamadas) == 1
+
+
+def test_gpt_redacta_informe_y_conserva_autoria(datos):
+    import json
+    from tests.test_gpt import simulado, mensaje
+    modelo = simulado(lambda solicitud: mensaje(json.dumps(_informe())))
+    informe = redactar(_consultas(datos), modelo)
+    assert informe.generado_por == 'openai'
+    assert informe.cifras_verificadas >= 3 and informe.costo_usd > 0

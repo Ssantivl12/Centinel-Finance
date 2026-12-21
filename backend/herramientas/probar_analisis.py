@@ -11,7 +11,7 @@ from plataforma.app import almacen, orquestador
 
 def main(alert_id: str) -> int:
     if orquestador is None:
-        print("Falta ANTHROPIC_API_KEY o DATABASE_URL en el entorno (.env).")
+        print("Compruebe el proveedor de IA, su clave y la fuente de datos en el entorno.")
         return 2
     almacen.cambiar_estado(alert_id, EstadoAlerta.en_analisis, "prueba-manual")
     orquestador.analizar(alert_id)

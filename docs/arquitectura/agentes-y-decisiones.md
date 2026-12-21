@@ -1,6 +1,6 @@
 # Agentes y decisiones
 
-Cómo se investiga una alerta, cómo se verifica lo que dicen los modelos y cómo se aprueba, ejecuta y sigue una decisión. El código está en `backend/agentes/`. Las reglas y acciones de cada tipo de alerta están en su [módulo](../modulos/README.md).
+Cómo se investiga una alerta, cómo se verifica lo que dicen los modelos y cómo se aprueba, ejecuta y sigue una decisión. El código está en `backend/agentes/`. Las reglas y acciones de cada tipo de alerta están en su [módulo](../README.md#módulos).
 
 ## El grafo
 
@@ -18,11 +18,11 @@ flowchart LR
 | Nodo | Qué hace | Quién |
 |---|---|---|
 | `evidencia` | Ejecuta las consultas registradas del escenario y selecciona la política vigente al corte | Python y SQL |
-| `analista` | Explica qué pasó y la causa, citando cada cifra con su consulta | Claude, `MODELO_RAZONAR` |
+| `analista` | Explica qué pasó y la causa, citando cada cifra con su consulta | GPT o Claude según la configuración |
 | `verificar_analisis` | Comprueba cifras, unidades, entidades y fechas contra la evidencia; pide una corrección | Python |
-| `estratega` | Elige entre las alternativas ya calculadas, puede combinarlas en planes, y redacta resumen y riesgos | Claude, `MODELO_RAZONAR` |
+| `estratega` | Elige entre las alternativas ya calculadas, puede combinarlas en planes, y redacta resumen y riesgos | GPT o Claude según la configuración |
 | `verificar_estrategia` | Misma verificación sobre la redacción del Estratega | Python |
-| `decisor` | Responde preguntas cerradas sobre la propuesta con su probabilidad | JEV, o Claude `MODELO_RAPIDO` de respaldo |
+| `decisor` | Responde preguntas cerradas sobre la propuesta con su probabilidad | JEV con respaldo del modelo configurado |
 | `empaquetar` | Arma el paquete de decisión con evidencia, alternativas, precedentes y trazas | Python |
 | `aprobacion` | Pausa el grafo hasta que una persona decide | — |
 | `ejecutar` | Genera tareas y borradores de la alternativa aprobada | Python |
@@ -62,7 +62,7 @@ Si falla, el grafo devuelve al modelo su respuesta y la lista de fallas, una vez
 
 JEV, de TypeSafe (`backend/agentes/jev.py`), responde preguntas cerradas sobre la propuesta: qué acción recomienda, si cumple la política, si la evidencia alcanza, qué urgencia tiene y qué extractos contienen instrucciones. Cada respuesta trae su probabilidad. Quiebre de stock agrega preguntas por opción: probabilidad de quiebre sin actuar y, por cada opción, probabilidad de éxito y de riesgo (`evaluacion_opciones`).
 
-Si JEV no tiene clave o falla, responde Claude con `MODELO_RAPIDO` y el paquete registra qué proveedor decidió. Las probabilidades no están calibradas con resultados de la empresa: acompañan a las cifras, no las reemplazan, y nunca sustituyen la decisión humana.
+Si JEV no tiene clave o falla, responde el [modelo configurado](ia-y-consumo.md) y el paquete registra qué proveedor decidió. Las probabilidades no están calibradas con resultados de la empresa: acompañan a las cifras, no las reemplazan, y nunca sustituyen la decisión humana.
 
 ## Memoria de decisiones
 
@@ -84,7 +84,7 @@ La gerencia decide desde el expediente (`POST /alertas/{id}/decision`):
 | Editar | Guarda nota, plazo u oferta como nueva versión del paquete (`version_paquete`); la propuesta vuelve a esperar aprobación |
 | Rechazar | Pasa a `rechazada` con motivo y categoría; alimenta la memoria de decisiones |
 
-Antes de aprobar se comprueba que la versión enviada sea la vigente. Si la alerta lleva `data_version`, se exige además que el corte y la huella de los datos no hayan cambiado; las alertas del Vigía SQL de cartera todavía no llevan esa huella ([pendientes](../estado-y-pendientes.md)). Usuario y rol llegan declarados en la petición: no hay autenticación empresarial. [Roles y autoridad](roles-y-autoridad.md) detalla quién decide qué.
+Antes de editar o aprobar, el orquestador exige una pausa disponible y verifica la versión, el episodio, el corte, la política vigente y la evidencia. El Ejecutor vuelve a comprobar el contexto antes de crear borradores. Cartera SQL vuelve a leer cuatro consultas del cliente y contrasta su huella. Los demás escenarios con fuente contrastan la versión del snapshot. Los roles son declarados. Consulta [roles y autoridad](roles-y-autoridad.md) y [cómo reintentar una decisión](contratos-y-api.md).
 
 ## Ejecución
 
@@ -106,4 +106,4 @@ Las revisiones están en `DetalleAlerta.verificaciones`. Los contactos comercial
 
 ## Notificaciones con informe
 
-Ventas bajo costo no usa el grafo. `backend/agentes/informe.py` arma un informe inmediato con plantilla y, con `ANTHROPIC_API_KEY`, encola una redacción de Claude (`MODELO_INFORME`) que pasa por la misma verificación de cifras. El gerente lo marca como revisado; no hay aprobación ni ejecución. El [módulo](../modulos/ventas-bajo-costo/README.md) explica el flujo.
+Ventas bajo costo no usa el grafo. `backend/agentes/informe.py` arma un informe inmediato con plantilla y, con la clave del proveedor seleccionado, encola una redacción que pasa por la misma verificación de cifras. El gerente lo marca como revisado; no hay aprobación ni ejecución. El [módulo](../modulos/ventas-bajo-costo/README.md) explica el flujo.

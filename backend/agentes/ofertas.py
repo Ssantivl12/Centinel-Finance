@@ -24,7 +24,6 @@ def simular(snapshot,cid,solicitud):
             'precio_lista_cop':p['precio_actual'],'costo_unitario_cop':p['costo_actual'],
             'descuento_pct':linea.descuento_pct,**valores})
     venta=sum(f['venta_neta_cop'] for f in filas)
-    # El cupo y la cartera incluyen IVA. La oferta muestra ambos importes sin confundirlos.
     total=round(decimal(venta)*decimal('1.19'))
     if not solicitud.contado and decimal(cartera['saldo_abierto_cop'])+total>decimal(cartera['cupo_cop']):
         if 'direccion_financiera' not in autoridades:

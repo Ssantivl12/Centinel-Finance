@@ -1,0 +1,8 @@
+name: centinel-demo
+services:
+  simulador:
+    build: .
+    ports:
+      - "127.0.0.1:8010:8010"
+    read_only: true
+    init: true

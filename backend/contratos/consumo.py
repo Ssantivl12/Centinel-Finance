@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 
 class ConsumoModelo(BaseModel):
-    proveedor: Literal['claude', 'jev']
+    proveedor: Literal['claude', 'jev', 'openai']
     modelo: str
     llamadas: int = 0
     tokens_entrada: int = 0
@@ -16,7 +16,7 @@ class ConsumoModelo(BaseModel):
 
 
 class ConsumoProveedor(BaseModel):
-    proveedor: Literal['claude', 'jev']
+    proveedor: Literal['claude', 'jev', 'openai']
     llamadas: int = 0
     tokens_entrada: int = 0
     tokens_salida: int = 0

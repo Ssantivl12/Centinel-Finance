@@ -71,7 +71,6 @@ def test_viable_maximiza_ganancia_y_lee_margen_del_catalogo(datos):
     assert r.demanda_actual == 280 and r.demanda_estimada == 280
     assert r.costo_anterior == 50 and r.caida_margen_pp == 10 and r.deterioro_margen
     assert r.precio_minimo_margen == 80
-    # Menor aumento que conserva margen y ganancia: (110-60)*280 = 14000.
     assert r.precio_minimo_viable == 110 and r.aumento_minimo_viable_pct == pytest.approx(10)
     assert r.confianza.nivel == 'baja' and any('extrapolada' in m for m in r.confianza.motivos)
     datos.tablas['ref_margen_minimo_linea']['margen_minimo_pct'] = 60
@@ -104,13 +103,11 @@ def test_inviable_por_caida_demanda_no_recomienda_el_menos_malo(datos):
 
 
 def test_elasticidad_de_referencia_gobierna_fuera_del_soporte(datos):
-    # Con costo 65, en el máximo observado (110) la ganancia es 45*280 < 14000: solo subir más la salva.
     p = panel_diario(datos)
     plana = simular(datos,p,CurvaControlada(),solicitud(nuevo_costo=65,elasticidad_referencia=0))
     elastica = simular(datos,p,CurvaControlada(),solicitud(nuevo_costo=65,elasticidad_referencia=6))
     assert plana.estado == 'VIABLE' and elastica.estado == 'INVIABLE'
     assert 'caída estimada de demanda' in elastica.motivo
-    # Dentro del rango observado (hasta 110) manda el modelo; encima, la elasticidad usada.
     curva = elastica.curva
     assert curva.elasticidad_modelo == 0 and curva.peso_datos == pytest.approx(5/30)
     assert curva.elasticidad_usada == pytest.approx(6*(1-5/30))
@@ -229,7 +226,6 @@ def test_entrenamiento_global_catboost_y_roundtrip_sin_pickle(datos,tmp_path):
     assert np.all(recuperado.predecir(caro) <= recuperado.predecir(base)+1e-7)
     assert np.all(recuperado.predecir(base) >= 0)
     np.testing.assert_allclose(modelo.predecir(base),recuperado.predecir(base))
-    # Carpeta de artefactos: se usa el último entrenado hasta el corte, nunca uno posterior.
     shutil.copytree(tmp_path/'2026-09-30',tmp_path/'2026-10-15')
     posterior = tmp_path/'2026-10-15'/'metadata.json'
     posterior.write_text(json.dumps({**meta,'entrenado_hasta':'2026-10-15'}),encoding='utf-8')

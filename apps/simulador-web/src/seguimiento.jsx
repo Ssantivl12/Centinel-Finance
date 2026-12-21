@@ -30,7 +30,7 @@ export function SelectorCentinel({ activo, cambiar }) {
   </fieldset>;
 }
 
-export function PanelSeguimiento({ grupos, activo, abrir, inicio, avisos, panelIncidencias }) {
+export function PanelSeguimiento({ navegar, grupos, activo, abrir, inicio, avisos, panelIncidencias }) {
   const [grupo, elegirGrupo] = useState("pendiente");
   const [expandido, expandir] = useState(false);
   const casos = grupos[grupo];
@@ -40,8 +40,8 @@ export function PanelSeguimiento({ grupos, activo, abrir, inicio, avisos, panelI
   return <section ref={panelIncidencias} className="seguimiento" aria-labelledby="titulo-incidencias">
     <header><Icono size={17} aria-hidden="true" /><h3 id="titulo-incidencias">Incidencias al corte</h3></header>
     <p className="seguimiento-modo">
-      {activo ? "Centinel activo. Abre un caso para ver el diagnóstico y quién toma el relevo."
-        : "Operación normal. Consulta el problema y los hechos que explican su estado."}
+      {activo ? "Abre una incidencia para ver qué encontró Centinel y a quién le toca decidir."
+        : "Activa «Con Centinel» para investigar una alerta y ver qué hacer después."}
     </p>
     <details className="seguimiento-comparacion">
       <summary>¿Qué cambia con Centinel?</summary>
@@ -49,7 +49,8 @@ export function PanelSeguimiento({ grupos, activo, abrir, inicio, avisos, panelI
         <div><dt>Operación normal</dt><dd>El equipo revisa la bitácora y decide cómo actuar.</dd></div>
         <div><dt>Con Centinel</dt><dd>El sistema reúne los hechos de los casos compatibles y propone el siguiente paso.</dd></div>
       </dl>
-      <p>Ambos modos muestran los mismos resultados de la corrida. Las decisiones quedan en manos del equipo.</p>
+      <p>En «Comparar en planta» ves qué pasaría con tu decisión. La operación original se conserva.</p>
+      <a href="/?vista=decisiones" onClick={navegar}>Probar el caso guiado →</a>
     </details>
     <fieldset className="seguimiento-filtros">
       <legend className="solo-lectores">Estado de incidencia</legend>

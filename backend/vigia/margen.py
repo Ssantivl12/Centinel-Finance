@@ -278,7 +278,6 @@ def barrer(almacen, snapshot) -> list[str]:
     nuevas: list[str] = []
     corte = snapshot.corte
 
-    # Causa 1: alza de costo (salto). Una alerta por proveedor y fecha, con seguimiento del plazo hábil.
     for e in control['revisiones']:
         episodio = m.episodio_alza(e['proveedor_id'], e['fecha_alza'])
         ident = id_alerta(TipoAlerta.margen_erosion, episodio)
@@ -298,7 +297,6 @@ def barrer(almacen, snapshot) -> list[str]:
             almacen.registrar('plazo_revision_vencido', ident, {'proveedor_id': e['proveedor_id'],
                               'fecha_limite': str(e['fecha_limite']), 'skus': e['skus']})
 
-    # Causa 3: precio fuera de lista. Una alerta por SKU y precio; Descuentos conserva las medidas por vendedor.
     vistos = set()
     for p in control['precios_fuera_lista']:
         episodio = m.episodio_precio(p['sku'], p['precio_unitario_cop'])
@@ -317,7 +315,6 @@ def barrer(almacen, snapshot) -> list[str]:
             _observar(almacen, alerta, f'{alerta.entidad.entidad_id}: sin ventas fuera de lista en los últimos 7 días; '
                       'confirmar el cierre', 'precio_fuera_lista_sin_actividad', {'sku': alerta.entidad.entidad_id})
 
-    # Síntoma: caída del margen de línea (metricas.yaml) atribuida con el puente contable.
     for linea in control['lineas']:
         nombre = linea['linea']
         activa = next((a for a in almacen.alertas.values() if a.tipo == 'margen_erosion' and a.estado_episodio == 'activo'
@@ -342,7 +339,6 @@ def barrer(almacen, snapshot) -> list[str]:
         if linea['estado'] == 'bajo_minimo' and not linea['explicada_por_episodio']:
             _mensual(almacen, snapshot, m.episodio_minimo(nombre, corte), ahora, nuevas)
 
-    # Causa 2: deriva acumulada desde la última lista. Digest mensual por línea.
     for nombre in sorted({d['linea'] for d in control['deriva']}):
         _mensual(almacen, snapshot, m.episodio_deriva(nombre, corte), ahora, nuevas)
     return nuevas

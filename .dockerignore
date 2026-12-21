@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!apps/simulador-web/package.json
+!apps/simulador-web/index.html
+!apps/simulador-web/vite.config.js
+!apps/simulador-web/src/**
+apps/simulador-web/src/**/*.test.js
+!agentes_simulacion/*.py
+!agentes_simulacion/casos_*.json
+!simulacion_operativa/*.py
+**/.env*
+**/node_modules
+**/__pycache__

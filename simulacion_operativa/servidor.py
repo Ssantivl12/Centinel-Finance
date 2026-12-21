@@ -10,8 +10,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from agentes_simulacion.adaptador import AdaptadorReproduccion, revision_replay
+from agentes_simulacion.medicion import informe
 from agentes_simulacion.servicio import buscar, buscar_por_hechos, catalogo, investigar
 
+from .intervencion import Intervencion
+from .decisiones import SENALES, proyectar
 from .enrutador import Ritmo, carpeta_corrida, enrutar, leer_lago
 from .operacion import COLOMBIA, DIA, Configuracion, Operacion
 from .seguimiento import Seguimiento, hechos_visibles
@@ -111,21 +114,28 @@ class ServidorSimulacion(SimpleHTTPRequestHandler):
             return preparar_reproduccion(leer_lago(corrida, corte + dias * DIA), corte, dias)
         if via != "directa":
             raise ValueError("El lector de lotes requiere un lago configurado")
-        config = Configuracion(
-            inicio=inicio,
-            dias=dias,
+        return reproducir_directa(self.configuracion(params))
+
+    @staticmethod
+    def configuracion(params):
+        return Configuracion(
+            inicio=date.fromisoformat(params.get("inicio", "2026-11-23")),
+            dias=int(params.get("dias", "7")),
             semilla=int(params.get("semilla", "7")),
             perfil=params.get("perfil", "habitual"),
             intensidad=float(params.get("intensidad", "1")),
             duracion=float(params.get("duracion", "1")),
             incidentes=params.get("incidentes", "1") == "1",
         )
-        return reproducir_directa(config)
 
     def consulta_agente(self, url):
         if self.agentes == "desactivado":
             return self.enviar_json({"error": "Las investigaciones están desactivadas en este entorno."}, 503)
         params = parse_qs(url.query)
+        if url.path == "/api/agentes/evaluacion":
+            return self.enviar_json(informe(params.get("muestra", ["base"])[-1]))
+        if url.path == "/api/agentes/guia":
+            return self.proyeccion(params)
         revision = params.get("revision", [""])[-1]
         if not revision:
             return self.enviar_json({"error": "Selecciona primero una corrida."}, 400)
@@ -134,18 +144,52 @@ class ServidorSimulacion(SimpleHTTPRequestHandler):
         if fuente.revision != revision:
             return self.enviar_json({"error": "La fuente cambió desde que cargaste la corrida."}, 409)
         if url.path == "/api/agentes/casos":
-            return self.enviar_json(catalogo(fuente, self.agentes))
+            fichas = catalogo(fuente, self.agentes)
+            for flujo in fichas["flujos"]:
+                for ficha in flujo["casos"]:
+                    ficha["proyectable"] = ficha["senal"] in SENALES
+            return self.enviar_json(fichas)
         if url.path == "/api/agentes/incidencia":
             return self.investigar_incidencia(datos, params, fuente.revision)
         caso = buscar(fuente, params.get("caso", [""])[-1])
         if caso is None:
             return self.enviar_json({"error": "Ese caso no pertenece a la corrida seleccionada."}, 404)
+        if url.path == "/api/agentes/comparacion":
+            valores = {k: v[-1] for k, v in params.items()}
+            if valores.get("via", "directa") != "directa":
+                return self.enviar_json({"error": "Los lotes publicados solo permiten lectura. Elige generación directa."}, 400)
+            contexto = valores.get("contexto", "base")
+            investigacion = investigar(fuente, caso, self.agentes)
+            try:
+                ruta = proyectar(caso, investigacion, contexto, [valores.get("pasos", "")])
+            except ValueError:
+                return self.enviar_json({"error": "Elige una acción disponible para este hecho."}, 400)
+            decision = ruta["historial"][0]
+            config = self.configuracion(valores)
+            rama = Intervencion(config, caso, decision, contexto == "tension")
+            hechos = enrutar(rama.eventos(), Ritmo(rama.inicio, 0))
+            alternativa = preparar_reproduccion(hechos, rama.inicio, config.dias)
+            if not rama.activa:
+                raise ValueError("No se encontró el hecho de origen")
+            return self.enviar_json({"revision": revision, "caso": investigacion["caso"],
+                                     "investigacion": investigacion,
+                                     "decision": decision, "alternativa": alternativa})
+        if url.path == "/api/agentes/decision":
+            return self.proyeccion(params, caso, investigar(fuente, caso, self.agentes))
         modo = "fijo" if params.get("variante") == ["fijo"] else self.agentes
         resultado = investigar(fuente, caso, modo)
         self.log_message("agente id=%s flujo=%s modo=%s estado=%s consultas=%s ms=%.1f",
                          resultado["id"][:12], caso.flujo, modo, resultado["estado"],
                          resultado["medicion"]["consultas"], resultado["medicion"]["ms"])
         return self.enviar_json(resultado)
+
+    def proyeccion(self, params, caso=None, investigacion=None):
+        try:
+            resultado = proyectar(caso, investigacion, params.get("contexto", ["base"])[-1],
+                                  params.get("pasos", [""])[-1].split(",") if "pasos" in params else [])
+        except ValueError:
+            return self.enviar_json({"error": "Esta ruta no está disponible para el caso elegido."}, 400)
+        self.enviar_json(resultado)
 
     def investigar_incidencia(self, datos, params, revision):
         inicio = datetime.fromisoformat(datos["inicio"])
@@ -179,7 +223,8 @@ class ServidorSimulacion(SimpleHTTPRequestHandler):
                 self.enviar_json({**datos, "revision_agentes": revision_replay(datos)})
             except (ValueError, OSError, KeyError, OverflowError) as error:
                 self.enviar_json({"error": str(error)}, 400)
-        elif url.path in ("/api/agentes/casos", "/api/agentes/investigacion", "/api/agentes/incidencia"):
+        elif url.path in ("/api/agentes/casos", "/api/agentes/investigacion", "/api/agentes/incidencia",
+                          "/api/agentes/decision", "/api/agentes/evaluacion", "/api/agentes/guia", "/api/agentes/comparacion"):
             try:
                 self.consulta_agente(url)
             except (ValueError, OSError, KeyError, OverflowError):

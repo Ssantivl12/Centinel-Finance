@@ -34,7 +34,7 @@ class RevisionNotificacion(BaseModel):
     usuario: str = Field(min_length=1, max_length=100)
     rol: str = Field(min_length=1, max_length=40)
     nota: str | None = Field(default=None, max_length=1000)
-    informe_generado_en: datetime | None = Field(default=None, description='Versión del informe que revisó el gerente')
+    informe_generado_en: datetime = Field(description='Versión del informe que revisó el gerente')
 
 
 class ActualizacionTarea(BaseModel):

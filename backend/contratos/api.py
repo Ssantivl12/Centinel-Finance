@@ -10,6 +10,7 @@ from contratos.alerta import Alerta, Metrica
 from contratos.consulta import ConsultaRegistrada
 from contratos.paquete import DecisionPackage
 from contratos.ejecucion import EjecucionSandbox
+from contratos.seguimiento import Seguimiento
 
 
 class EstadoSimulacion(BaseModel):
@@ -67,6 +68,19 @@ class EventoBitacora(BaseModel):
 class Bitacora(BaseModel):
     integra: bool
     eventos: list[EventoBitacora]
+
+
+class FrenteExpediente(BaseModel):
+    detalle: DetalleAlerta
+    seguimientos: list[Seguimiento]
+    pasos_disponibles: list[str]
+
+
+class Expediente(BaseModel):
+    origen: str
+    corte: date
+    frentes: list[FrenteExpediente]
+    bitacora: Bitacora
 
 
 class Error(BaseModel):

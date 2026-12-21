@@ -1,4 +1,4 @@
-"""Punto único de llamada a Claude: salida estructurada, rechazos, respaldo del servidor y costo."""
+"""Contrato de inferencia, selección de proveedor y cliente de Anthropic."""
 
 import os
 import re
@@ -13,11 +13,9 @@ from agentes.errores import FalloAgente
 
 MODELO_RAZONAR = "claude-sonnet-5-5"
 MODELO_RAPIDO = "claude-haiku-4-5"
-MODELO_INFORME = "claude-opus-5-5"  # informes en lenguaje natural para el gerente
-MODELO_CHAT = MODELO_INFORME  # asistente conversacional con herramientas de solo lectura
-# USD por millón de tokens (entrada, salida), tarifas públicas de la API.
+MODELO_INFORME = "claude-opus-5-5"
+MODELO_CHAT = MODELO_INFORME
 PRECIOS = {MODELO_RAZONAR: (2.0, 10.0), MODELO_RAPIDO: (1.0, 5.0), MODELO_INFORME: (4.0, 20.0)}
-# Respaldo del servidor ante rechazos de seguridad (Sonnet 5.5 y Opus 5.5); en Sonnet 5.5 se admite solo la forma "default".
 RESPALDO: dict[str, Any] = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
 
 T = TypeVar("T", bound=pydantic.BaseModel)
@@ -29,10 +27,10 @@ class Respuesta(Generic[T]):
     modelo: str
     tokens_entrada: int
     tokens_salida: int
-    costo_usd: float
+    costo_usd: float | None
 
 
-class ClienteClaude(Protocol):
+class ClienteModelo(Protocol):
     def estructurado(self, *, modelo: str, sistema: str, mensajes: list[dict[str, Any]],
                      esquema: type[T], max_tokens: int = 16000) -> Respuesta[T]: ...
 
@@ -51,7 +49,6 @@ def costo(modelo: str, entrada: int, salida: int) -> float:
 
 class ClaudeAnthropic:
     def __init__(self, cliente: Any = None, registrar_uso: Callable[[dict], None] | None = None) -> None:
-        # max_retries reintenta conexión, 408, 409, 429 y 5xx con espera exponencial.
         self._cliente = cliente or cliente_anthropic(max_retries=2, timeout=120.0)
         self._registrar_uso = registrar_uso
 
@@ -116,10 +113,27 @@ class ClaudeAnthropic:
         uso = respuesta.usage
         escritos = getattr(uso, 'cache_creation_input_tokens', 0) or 0
         leidos = getattr(uso, 'cache_read_input_tokens', 0) or 0
-        # La API responde el id con fecha (claude-haiku-4-5-20251001); la tarifa es la del alias.
         precio = PRECIOS.get(re.sub(r'-\d{8}$', '', respuesta.model))
         conocido = precio and (cache_propia or not (escritos or leidos))
         self._registrar_uso({'proveedor': 'claude', 'modelo': respuesta.model,
             'tokens_entrada': uso.input_tokens + escritos + leidos, 'tokens_salida': uso.output_tokens,
             'costo_usd': round((uso.input_tokens * precio[0] + escritos * precio[0] * 1.25 + leidos * precio[0] * 0.1
                                 + uso.output_tokens * precio[1]) / 1_000_000, 6) if conocido else None})
+
+
+def proveedor_configurado():
+    proveedor = os.getenv("CENTINELA_IA") or "anthropic"
+    if proveedor not in ("anthropic", "openai"):
+        raise ValueError("CENTINELA_IA debe ser anthropic u openai")
+    clave = "OPENAI_API_KEY" if proveedor == "openai" else "ANTHROPIC_API_KEY"
+    return proveedor if os.getenv(clave) else None
+
+
+def cliente_modelo(registrar_uso=None):
+    proveedor = proveedor_configurado()
+    if proveedor == "openai":
+        from agentes.gpt import ClienteGPT
+        return ClienteGPT(registrar_uso=registrar_uso)
+    if proveedor == "anthropic":
+        return ClaudeAnthropic(registrar_uso=registrar_uso)
+    return None

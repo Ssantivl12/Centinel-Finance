@@ -76,7 +76,7 @@ def simulacion_pricing(snapshot, consultas):
                                'elasticidad_usada': r.curva.elasticidad_usada, 'peso_datos': r.curva.peso_datos,
                                'confianza': r.confianza.nivel, 'confianza_indicador': r.confianza.indicador,
                                'modelo_id': r.modelo_id, 'motivo': r.motivo})
-        except Exception as exc:  # el anexo nunca bloquea las alternativas deterministas
+        except Exception as exc:
             resultados.append({**base, 'estado': 'NO_DISPONIBLE', 'motivo': f'{type(exc).__name__}: {exc}'[:300]})
     return registrar('simulacion_pricing', snapshot.corte, resultados,
                      {**revision.parametros, 'alcance': 'Contraste de baja confianza: la elasticidad no está identificada en el kit.'})
@@ -106,7 +106,7 @@ def _alternativas_alza(consultas):
     pendientes = [f for f in filas(revision) if not f['lista_revisada']]
     opciones = [o for o in filas(opciones_q) if o['sku'] in {f['sku'] for f in pendientes}]
     if not pendientes or not opciones:
-        return []  # la lista ya se revisó o no hay ventas recientes para estimar: no se mantienen medidas
+        return []
     for o in opciones:
         if o['margen_piso_pct'] < o['margen_minimo_pct']-0.01 or o['margen_previo_pct'] < o['margen_minimo_pct']-0.01:
             raise ValueError(f"El precio propuesto para {o['sku']} incumple el margen mínimo")

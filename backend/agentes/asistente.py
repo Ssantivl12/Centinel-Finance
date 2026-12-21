@@ -1,6 +1,6 @@
 """Asistente conversacional de solo lectura.
 
-Claude decide qué herramientas usar: búsqueda semántica en las políticas, el catálogo fijo de consultas de datos,
+El modelo elige las herramientas de lectura: búsqueda semántica en las políticas, el catálogo fijo de consultas de datos,
 el resumen de alertas y los controles operativos. Ninguna herramienta escribe ni ejecuta SQL redactado por el
 modelo. Toda cifra de la respuesta debe aparecer en lo consultado (mismo verificador que los agentes); si no,
 se pide una corrección y, si persiste, la respuesta lo advierte.
@@ -165,8 +165,8 @@ class Contexto:
     """Lo que el asistente puede leer, todo al corte vigente."""
     corte: date
     snapshot: Callable[[date], Any]
-    alertas: Callable[[], Any]           # ListaAlertas
-    control: Callable[[str], dict]       # área -> control serializado; ValueError si no está disponible
+    alertas: Callable[[], Any]
+    control: Callable[[str], dict]
     alerta: Alerta | None = None
 
 
@@ -177,7 +177,6 @@ class _Hallazgos:
     herramientas: list[str]
 
 
-# --- herramientas
 
 def _sin_tildes(texto: str) -> str:
     return ''.join(c for c in unicodedata.normalize('NFD', texto.lower()) if unicodedata.category(c) != 'Mn')
@@ -313,7 +312,6 @@ def _progreso(nombre: str, entrada: dict[str, Any]) -> str:
     return PROGRESO.get(nombre, 'Consultando…')
 
 
-# --- conversación
 
 def _contexto_texto(ctx: Contexto) -> str:
     lineas = [f'Fecha de corte de los datos: {ctx.corte.isoformat()}.']
@@ -336,7 +334,7 @@ def _mensajes_iniciales(pregunta: str, historial: list[TurnoChat], ctx: Contexto
 
 def _sin_respaldo(texto: str, pregunta: str, historial: list[TurnoChat], ctx: Contexto, h: _Hallazgos) -> list[str]:
     permitidos = permitidos_globales(h.consultas, [p.contenido for p in h.politicas.values()],
-                                     extra=range(0, 32))  # días, meses y conteos cortos
+                                     extra=range(0, 32))
     for fuente in [pregunta, _contexto_texto(ctx), *(t.pregunta + ' ' + t.respuesta for t in historial)]:
         permitidos |= {v for _, v, _, _ in cifras(fuente)}
     permitidos |= {float(ctx.corte.year), float(ctx.corte.year - 1)}
@@ -344,14 +342,14 @@ def _sin_respaldo(texto: str, pregunta: str, historial: list[TurnoChat], ctx: Co
     return list(dict.fromkeys(fallas))
 
 
-def clasificar(pregunta: str, historial: list[TurnoChat], claude) -> Alcance | None:
+def clasificar(pregunta: str, historial: list[TurnoChat], cliente_ia) -> Alcance | None:
     """Primera barrera, con el modelo rápido: decide si la pregunta es del negocio antes de gastar en el principal.
     None si el clasificador respondió mal: entonces decide la regla de alcance del asistente."""
     previo = '\n'.join(f'Usuario: {t.pregunta}\nAsistente: {t.respuesta[:300]}' for t in historial[-2:])
     contenido = (f'<conversacion_previa>\n{previo}\n</conversacion_previa>\n' if previo else '') \
         + f'<pregunta>\n{pregunta}\n</pregunta>'
     try:
-        return claude.estructurado(modelo=MODELO_RAPIDO, sistema=SISTEMA_ALCANCE, esquema=Alcance, max_tokens=400,
+        return cliente_ia.estructurado(modelo=MODELO_RAPIDO, sistema=SISTEMA_ALCANCE, esquema=Alcance, max_tokens=400,
                                    mensajes=[{'role': 'user', 'content': contenido}]).datos
     except FalloAgente as fallo:
         if fallo.codigo == 'rechazo_del_modelo':
@@ -361,10 +359,10 @@ def clasificar(pregunta: str, historial: list[TurnoChat], claude) -> Alcance | N
         raise
 
 
-def responder(pregunta: str, historial: list[TurnoChat], ctx: Contexto, claude) -> Generator[str, None, RespuestaChat]:
+def responder(pregunta: str, historial: list[TurnoChat], ctx: Contexto, cliente_ia) -> Generator[str, None, RespuestaChat]:
     """Ciclo de herramientas acotado. Produce mensajes de progreso y devuelve la respuesta verificada."""
     yield 'Revisando la pregunta…'
-    alcance = clasificar(pregunta, historial, claude)
+    alcance = clasificar(pregunta, historial, cliente_ia)
     if alcance and alcance.categoria not in CATEGORIAS_PERMITIDAS:
         return RespuestaChat(respuesta=FUERA_DE_ALCANCE, modo='asistente', categoria=alcance.categoria)
     mensajes = _mensajes_iniciales(pregunta, historial, ctx)
@@ -373,7 +371,7 @@ def responder(pregunta: str, historial: list[TurnoChat], ctx: Contexto, claude) 
     for vuelta in range(MAX_VUELTAS):
         ultima = vuelta == MAX_VUELTAS - 1
         yield 'Analizando la pregunta…' if vuelta == 0 else 'Analizando los resultados…'
-        respuesta = claude.con_herramientas(modelo=MODELO_CHAT, sistema=SISTEMA, mensajes=mensajes,
+        respuesta = cliente_ia.con_herramientas(modelo=MODELO_CHAT, sistema=SISTEMA, mensajes=mensajes,
                                             herramientas=HERRAMIENTAS, usar_herramientas=not ultima)
         mensajes.append({'role': 'assistant', 'content': respuesta.content})
         usos = [b for b in respuesta.content if b.type == 'tool_use']

@@ -119,7 +119,7 @@ El Digest contiene 18 revisiones mensuales de deriva acumulada por línea y 2 de
 Desde `backend`, con el kit descomprimido:
 
 ```powershell
-uv run python -m herramientas.evaluar_margen --kit ../data/Kit_Equipos --desde 2026-06-01 --hasta 2026-09-30 --salida ../docs/escenarios/margen/evaluacion-kit.json
+uv run python -m herramientas.evaluar_margen --kit ../data/Kit_Equipos --desde 2026-06-01 --hasta 2026-09-30 --salida ../docs/modulos/margen/evaluacion-kit.json
 uv run pytest tests/test_margen.py
 ```
 

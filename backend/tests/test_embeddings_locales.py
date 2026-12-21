@@ -24,5 +24,4 @@ def test_fragmento_esperado_en_contexto_vectorial(modulo, consulta, esperado):
     consulta_vector = EmbeddingsLocales().consulta(consulta)
     ranking = sorted(((sum(a*b for a, b in zip(consulta_vector, r.embedding)), r.fragmento.id)
                       for r in artefacto.registros if (r.fragmento.id, r.fragmento.version) in permitidos), reverse=True)
-    # Se evalúa el contexto de ocho fragmentos, no una decisión sobre umbrales numéricos.
     assert esperado in [ident for _, ident in ranking[:8]]

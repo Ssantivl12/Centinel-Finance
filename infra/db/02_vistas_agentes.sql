@@ -1,5 +1,3 @@
--- Vistas para el orquestador: filas de facturas y pagos, y condiciones de crédito SIN nombres de clientes.
--- Las consultas con nombre de backend/agentes/consultas.py filtran por la fecha de corte que reciben.
 SET search_path TO centinela;
 
 CREATE OR REPLACE VIEW v_facturas AS

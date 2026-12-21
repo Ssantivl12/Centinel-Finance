@@ -16,7 +16,7 @@ from vigia import DatosNoDisponibles
 from vigia.deteccion import Deteccion, Fusion
 
 cliente = TestClient(app)
-USUARIO = {"usuario": "gerente", "rol": "gerencia"}
+USUARIO = {"version_paquete": 1, "usuario": "gerente", "rol": "gerencia"}
 
 
 def test_datos_de_ejemplo_cumplen_contratos_y_referencias():
@@ -51,12 +51,21 @@ def test_alerta_inexistente_devuelve_error_uniforme():
     assert r.json()["codigo"] == "no_encontrada"
 
 
-def test_aprobar_cambia_estado_y_queda_en_bitacora_integra(propuesta_a0001):
+def test_aprobar_sin_pausa_no_deja_decision_huerfana(propuesta_a0001):
+    r = cliente.post("/alertas/A-0001/decision", json={"decision": "aprobar", "accion_id": "pedidos_solo_contado", **USUARIO})
+    assert r.status_code == 409 and r.json()["codigo"] == "sin_pausa"
+    assert almacen.alertas["A-0001"].estado == "propuesta"
+    assert not almacen.decisiones and not almacen.sandbox
+
+
+def test_aprobar_cambia_estado_y_queda_en_bitacora_integra(monkeypatch):
+    _con_orquestador_falso(monkeypatch)
+    assert cliente.post("/alertas/A-0001/analizar").status_code == 202
     r = cliente.post("/alertas/A-0001/decision", json={"decision": "aprobar", "accion_id": "pedidos_solo_contado", **USUARIO})
     assert r.status_code == 200 and r.json()["estado"] == "aprobada"
     bit = cliente.get("/bitacora", params={"alert_id": "A-0001"}).json()
     assert bit["integra"] is True
-    assert {e["tipo"] for e in bit["eventos"]} == {"cambio_estado", "decision_humana"}
+    assert {"cambio_estado", "decision_humana", "accion_ejecutada"} <= {e["tipo"] for e in bit["eventos"]}
 
 
 def test_rechazar_sin_motivo_es_invalido(propuesta_a0001):
@@ -107,7 +116,6 @@ def test_analizar_sin_credenciales_responde_503(monkeypatch):
 
 def test_analizar_tipo_no_soportado_es_conflicto(monkeypatch):
     _con_orquestador_falso(monkeypatch)
-    # Todos los tipos de los datos de ejemplo ya tienen escenario: se usa uno que todavía no lo tiene.
     sin_escenario = almacen.alertas["A-0007"].model_copy(update={"alert_id": "A-9000", "tipo": TipoAlerta.oc_retrasada})
     monkeypatch.setitem(almacen.alertas, "A-9000", sin_escenario)
     r = cliente.post("/alertas/A-9000/analizar")
@@ -246,7 +254,7 @@ def test_verifica_resultado_en_cada_horizonte_y_cierra_al_resolverse(monkeypatch
     monkeypatch.setattr(aplicacion, "monitor", _monitor_falso(llamadas, {7: "en_curso", 30: "resuelta", 60: "sin_resolver"}))
     cliente.post("/simulacion/avanzar", params={"dias": 6})
     assert llamadas == []
-    cliente.post("/simulacion/avanzar", params={"dias": 31})  # cruza los horizontes de 7 y 30 en un solo avance
+    cliente.post("/simulacion/avanzar", params={"dias": 31})
     cliente.post("/simulacion/avanzar", params={"dias": 31})
     ejecucion = date(2026, 7, 13)
     assert llamadas == [(ejecucion, 7), (ejecucion, 30)]
@@ -290,7 +298,7 @@ def test_cartera_se_suprime_con_tendencia_abierta_y_la_concentracion_se_fusiona(
     alerta = almacen.alertas[alert_id]
     assert alerta.tipo == "mora_creciente" and alerta.alertas_agrupadas == 2 and alerta.severidad == "critica"
     assert "concentracion_cartera" in {m.nombre for m in alerta.metricas}
-    assert cliente.post("/simulacion/avanzar").json()["alertas_creadas"] == []  # ni se repite la fusión
+    assert cliente.post("/simulacion/avanzar").json()["alertas_creadas"] == []
     assert almacen.alertas[alert_id].alertas_agrupadas == 2
 
 
@@ -304,7 +312,7 @@ def test_sin_tendencia_abierta_la_concentracion_crea_su_alerta_y_el_digest_no_se
     ])
     cliente.post("/simulacion/reiniciar", params={"dia": "2026-07-12"})
     digest, propia = (almacen.alertas[i] for i in cliente.post("/simulacion/avanzar").json()["alertas_creadas"])
-    assert digest.estado == EstadoAlerta.nueva  # Digest: solo con el botón Analizar
+    assert digest.estado == EstadoAlerta.nueva
     assert propia.tipo == "concentracion_cartera" and propia.estado == EstadoAlerta.propuesta
 
 
@@ -321,7 +329,6 @@ def test_actualizar_lleva_al_ultimo_dia_con_datos_y_detecta_una_sola_vez(monkeyp
     cliente.post("/simulacion/reiniciar", params={"dia": "2026-07-12"})
     r = cliente.post("/corte/actualizar").json()
     assert r["fecha_simulada"] == "2026-09-30" and len(r["alertas_creadas"]) == 1
-    # Ya en el último día, repite la detección (Vigía SQL incluido) sin duplicar la causa.
     assert cliente.post("/corte/actualizar").json() == {"fecha_simulada": "2026-09-30", "alertas_creadas": []}
     assert cortes == barridos == [date(2026, 9, 30), date(2026, 9, 30)]
 
@@ -339,7 +346,7 @@ def test_al_iniciar_la_api_se_pone_al_dia_con_la_fuente(monkeypatch):
     with TestClient(app) as iniciado:
         assert iniciado.get("/simulacion").json()["fecha_simulada"] == "2026-09-30"
     with TestClient(app):
-        pass  # ya al día: no vuelve a detectar al reiniciar la API
+        pass
     assert cortes == barridos == [date(2026, 9, 30)]
 
 
@@ -351,7 +358,7 @@ def test_el_env_de_la_raiz_no_pisa_variables_del_proceso(monkeypatch, tmp_path):
     monkeypatch.delenv("CENTINELA_PRUEBA_A", raising=False)
     monkeypatch.setenv("CENTINELA_ENV_FILE", "")
     cargar_entorno()
-    assert "CENTINELA_PRUEBA_A" not in os.environ  # vacío desactiva la carga
+    assert "CENTINELA_PRUEBA_A" not in os.environ
     monkeypatch.setenv("CENTINELA_ENV_FILE", str(archivo))
     cargar_entorno()
     assert os.environ["CENTINELA_PRUEBA_A"] == "archivo" and os.environ["CENTINELA_PRUEBA_B"] == "proceso"

@@ -18,9 +18,9 @@ from datos.clientes import evidencia
 from inventario.datos import BODEGAS_CIUDAD
 
 VERSION = 'control-abastecimiento-1'
-HORIZONTE = 30          # días hacia adelante en los que se mide el quiebre
-DIAS_DEMANDA = 30       # promedio oficial de la cobertura
-CRITICO = 5             # días: crítico si además hay pedidos pendientes de despacho
+HORIZONTE = 30
+DIAS_DEMANDA = 30
+CRITICO = 5
 DIAS_SERIE = 30
 
 
@@ -43,7 +43,6 @@ def partes(episodio_: str) -> tuple[str, str, date]:
     return sku, bodega, date.fromisoformat(desde)
 
 
-# ---------------------------------------------------------------- insumos al corte
 
 def _corte(datos) -> pd.Timestamp:
     return datos.diario.fecha.max()
@@ -112,7 +111,6 @@ def _plan_ml(datos, modelo, claves: list[tuple[str, str]]) -> tuple[dict, str | 
     return resultado, modelo.metadata.get('entrenado_hasta')
 
 
-# ---------------------------------------------------------------- control diario
 
 def control_abastecimiento(snapshot, datos, modelo=None) -> dict | None:
     """Filas SKU-bodega fuera de lo normal al corte, con su proyección y estado; None antes de la política."""
@@ -193,7 +191,6 @@ def _dias_sin_stock(quiebre: date | None, llegada_opcion: date | None, llegada_a
     return max(0, (fin-quiebre).days)
 
 
-# ---------------------------------------------------------------- opciones de reposición
 
 def proveedores_linea(snapshot, datos, fila: dict) -> list[dict]:
     """Proveedor actual y alternos de la misma línea, con lead time, cumplimiento y costo estimado.
@@ -246,9 +243,7 @@ def opciones(snapshot, datos, fila: dict, proveedores: list[dict]) -> list[dict]
     quiebre = fila['fecha_quiebre_estimada']
     horizonte = corte+timedelta(days=HORIZONTE)
     lead_actual = actual['lead_time_dias'] if actual else 0
-    # Puente: lo que se vende mientras el proveedor actual podría entregar un pedido nuevo, más la cobertura mínima.
     puente = math.ceil(d*(lead_actual+fila['cobertura_minima_dias']))
-    # Cambio completo: reemplazar la orden vencida o comprar lo que el plan LightGBM pide para el periodo.
     plan = max(fila['oc_vencida_unidades'], fila['cantidad_total_ml'] or 0, puente)
 
     def opcion(tipo, p, cantidad, descripcion):
@@ -278,7 +273,6 @@ def opciones(snapshot, datos, fila: dict, proveedores: list[dict]) -> list[dict]
         resultado.append(opcion('expeditar_proveedor_actual', actual, puente,
                                 f"Pedir a {actual['proveedor_id']} una entrega urgente de {puente} unidades y confirmar la orden vencida"))
     if alternos:
-        # Mejor alterno: el que evita más días sin stock y, entre ellos, el de mejor beneficio neto con la compra completa.
         evaluados = [(opcion('cambiar_proveedor', p, plan, ''), p) for p in alternos]
         _, mejor = max(evaluados, key=lambda x: (x[0]['llega_antes_del_quiebre'], -x[0]['dias_sin_stock_con_opcion'],
                                                  x[0]['beneficio_neto_cop'], (x[1]['cumplimiento_pct'] or 0)))
@@ -299,7 +293,6 @@ def salvable(fila: dict, opciones_: list[dict]) -> str:
     return 'no_salvable'
 
 
-# ---------------------------------------------------------------- evidencia registrada
 
 def evidencia_sku(snapshot, datos, modelo, sku: str, bodega: str, control: dict | None = None) -> list:
     control = control or control_abastecimiento(snapshot, datos, modelo)

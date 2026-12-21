@@ -1,0 +1,44 @@
+name: Backend de Centinel
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'infra/db/**'
+      - 'docker-compose.yml'
+      - '.env.example'
+      - '.github/workflows/backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pruebas
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - run: docker compose --env-file .env.example -f docker-compose.yml config --quiet
+        working-directory: .
+      - run: uv run --frozen --python 3.12 pytest -q
+      - run: uv run --frozen --python 3.12 pytest -q tests/test_persistencia_flujo_db.py
+        env:
+          TEST_APP_ADMIN_URL: postgresql://postgres:pruebas@127.0.0.1:5432/postgres
+      - run: |
+          uv run --frozen --python 3.12 python -m plataforma.exportar_openapi
+          git diff --exit-code -- openapi.json

@@ -1,16 +1,37 @@
-# Hackathon kit (each member has the zip; synthetic data for hackathon use only)
 Kit_Equipos-*/
 Kit_Equipos/
-Kit_Equipos-*.zip
-.DS_Store
-
-# Local
-.env
-.env.production
-.tools/
+Kit_Equipos*.zip
+data/
 backend/artifacts/
 
-data/
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.pytest-local-*/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.log
+/evaluacion-agentes.json
+/simulador-centinel.tar.gz
+/Centinel-demo.zip
+
+.tools/
+.agents/
 .impeccable/review/
 .impeccable/questions/
-node_modules/
+.DS_Store
+Thumbs.db

@@ -2,7 +2,7 @@
 
 from plataforma.entorno import cargar_entorno
 
-cargar_entorno()  # antes de importar módulos que leen la configuración al cargarse
+cargar_entorno()
 
 import asyncio
 import logging
@@ -29,7 +29,7 @@ from contratos.descuentos import ControlSemanal
 from contratos.margen import ControlMargen
 from contratos.inventario import ControlAbastecimiento
 from contratos.cartera import ControlCartera
-from contratos.api import Bitacora, DetalleAlerta, Error, EstadoSimulacion, ListaAlertas, ResultadoAvance
+from contratos.api import Bitacora, DetalleAlerta, Expediente, FrenteExpediente, Error, EstadoSimulacion, ListaAlertas, ResultadoAvance
 from contratos.paquete import DecisionHumana
 from contratos.oferta import SolicitudOferta
 from contratos.ejecucion import ArtefactoSandbox
@@ -48,6 +48,9 @@ from plataforma.cartera_simulada import SimulacionCartera, crear_router as crear
 from plataforma.churn_simulado import crear_router as crear_router_churn_simulado
 from plataforma.cotizaciones import crear_router as crear_router_cotizaciones
 from vigia import DatosNoDisponibles, crear_monitor, crear_vigia
+from vigia.cartera import TIPOS_CARTERA
+from agentes.errores import FalloAgente
+from agentes.modelos import proveedor_configurado
 from plataforma.inventario import router as inventario_router
 from plataforma.politicas import router as politicas_router
 from plataforma.quiebre_simulado import crear_router as crear_router_quiebre_simulado
@@ -63,7 +66,6 @@ async def ciclo_vida(app):
                 _actualizar_corte(tareas)
     except Exception:
         logging.getLogger(__name__).exception('No se pudo llevar el estado al último día con datos al iniciar')
-    # Sin persistencia, los análisis de las alertas nuevas corren tras el arranque, no lo retrasan.
     analisis = asyncio.create_task(tareas()) if tareas.tasks else None
     detener = threading.Event()
     def worker():
@@ -82,7 +84,7 @@ async def ciclo_vida(app):
     if hilo: hilo.join(timeout=5)
 
 
-app = FastAPI(title="Centinela API", version="0.2.0", lifespan=ciclo_vida)
+app = FastAPI(title="Centinela API", version="0.3.0", lifespan=ciclo_vida)
 app.include_router(inventario_router)
 app.include_router(politicas_router)
 app.include_router(soporte_router)
@@ -214,7 +216,7 @@ def _despachar(nuevas, tareas):
 
 
 def _despachar_informes(tareas):
-    if not os.getenv('ANTHROPIC_API_KEY'):
+    if not proveedor_configurado():
         return
     for alerta in almacen.alertas.values():
         if (alerta.tipo == 'venta_bajo_costo' and alerta.informe and alerta.informe.generado_por == 'plantilla'
@@ -225,8 +227,6 @@ def _despachar_informes(tareas):
 
 
 def _barrer_todo(snapshot):
-    # La mora la detecta el Vigía SQL (vigia/mora.py) al avanzar el reloj; aquí churn, descuentos, margen y quiebre.
-    # Margen va después de descuentos: enlaza el precio fuera de lista con los expedientes de cada vendedor.
     nuevas = [*barrer(almacen, snapshot), *vigia_descuentos.barrer(almacen, snapshot),
               *vigia_margen.barrer(almacen, snapshot), *vigia_quiebre.barrer(almacen, snapshot),
               *vigia_bajo_costo.barrer(almacen, snapshot)]
@@ -237,7 +237,6 @@ def _barrer_todo(snapshot):
     return nuevas
 
 
-# Los controles son de solo lectura: calculan fuera de la transacción y solo enlazan los expedientes dentro de ella.
 @app.get('/descuentos/control', response_model=ControlSemanal, responses=RESPUESTAS_ERROR)
 def control_descuentos(semana_fin: date | None = None) -> ControlSemanal:
     """Pasa o no pasa de cada vendedor en una semana cerrada al día simulado (por defecto, la última)."""
@@ -374,7 +373,6 @@ def _actualizar_corte(tareas) -> ResultadoAvance:
     except DatosNoDisponibles as exc:
         raise HTTPException(503, ("datos_no_disponibles", str(exc))) from exc
     nuevas = [a.alert_id for a in creadas] + _barrer_todo(fuente(almacen.fecha_simulada))
-    # Los análisis que fallaron (por ejemplo, sin acceso al modelo) se reintentan en cada revisión.
     fallidas = [a.alert_id for a in almacen.alertas.values() if a.estado == EstadoAlerta.error
                 and a.estado_episodio in ('activo', 'en_observacion') and a.alert_id not in nuevas]
     _despachar(nuevas + fallidas, tareas)
@@ -454,7 +452,6 @@ def detalle_alerta(alert_id: str) -> DetalleAlerta:
     alerta = _alerta_o_404(alert_id)
     paquete = almacen.paquetes.get(alert_id)
     ids = set(alerta.evidence_refs) | set(alerta.impacto.query_ids) | {m.query_id for m in alerta.metricas} | set(alerta.cierre_query_ids)
-    # Las consultas de chat contextual también pueden sustentar el cierre explícito.
     ids |= {q for e in almacen.bitacora if e.alert_id == alert_id and e.tipo == 'chat_consultado'
             for q in e.datos.get('query_ids', [])}
     if paquete:
@@ -468,20 +465,59 @@ def detalle_alerta(alert_id: str) -> DetalleAlerta:
                          ejecuciones=ejecuciones)
 
 
+@app.get("/alertas/{alert_id}/expediente", responses=RESPUESTAS_ERROR)
+@atomico
+def expediente(alert_id: str) -> Expediente:
+    """Vista de lectura de vínculos directos. Cada área conserva su autoridad y sus importes."""
+    origen = _alerta_o_404(alert_id)
+    relacionados = sorted(a.alert_id for a in almacen.alertas.values()
+                          if a.alert_id != alert_id and a.fecha_simulada <= almacen.fecha_simulada
+                          and (a.alert_id in origen.relacionadas or alert_id in a.relacionadas))
+    ids = [alert_id, *relacionados]
+    frentes = []
+    for ident in ids:
+        detalle = detalle_alerta(ident)
+        pasos = []
+        for ejecucion in detalle.ejecuciones:
+            hechos = {p.paso_id for p in ejecucion.artefactos if p.estado == "realizada"}
+            pasos.extend(p.paso_id for p in ejecucion.artefactos
+                         if p.paso_id and p.estado != "realizada" and set(p.depende_de) <= hechos)
+        frentes.append(FrenteExpediente(detalle=detalle, pasos_disponibles=pasos,
+                                       seguimientos=almacen.seguimientos.get(ident, [])))
+    inicio = next((i+1 for i in range(len(almacen.bitacora)-1, -1, -1)
+                   if almacen.bitacora[i].tipo == "simulacion_reiniciada"), 0)
+    eventos = [e for e in almacen.bitacora[inicio:] if e.alert_id in ids]
+    return Expediente(origen=alert_id, corte=almacen.fecha_simulada, frentes=frentes,
+                      bitacora=Bitacora(integra=almacen.bitacora_integra(), eventos=eventos))
+
+
 @app.post("/alertas/{alert_id}/analizar", status_code=202, response_model=Alerta, responses=RESPUESTAS_ERROR)
 @con_datos
 @atomico
 def analizar(alert_id: str, tareas: BackgroundTasks) -> Alerta:
     alerta = _alerta_o_404(alert_id)
     if orquestador is None:
-        raise HTTPException(503, ("sin_credenciales", "Falta ANTHROPIC_API_KEY o DATABASE_URL en el entorno de la API"))
+        raise HTTPException(503, ("sin_credenciales", "Configure el proveedor de IA y una fuente de datos"))
     if not orquestador.soporta(alerta):
         raise HTTPException(409, ("tipo_no_soportado", f"Todavía no hay agentes para alertas de tipo {alerta.tipo}"))
     if alerta.estado not in (EstadoAlerta.nueva, EstadoAlerta.error, EstadoAlerta.propuesta, EstadoAlerta.evidencia_insuficiente):
         raise HTTPException(409, ("transicion_invalida", f"No se puede analizar una alerta en estado {alerta.estado}"))
     if alerta.estado_episodio not in ('activo','en_observacion'):
         raise HTTPException(409, ('episodio_cerrado', 'El episodio está cerrado'))
-    if alerta.data_version and fuente:
+    if vigia and alerta.tipo in TIPOS_CARTERA:
+        try:
+            actual = next((d for d in vigia(almacen.fecha_simulada)
+                           if (d.tipo, d.clave_causa) == (alerta.tipo, alerta.clave_causa)), None)
+        except DatosNoDisponibles as exc:
+            raise HTTPException(503, ("datos_no_disponibles", str(exc))) from exc
+        if actual is None:
+            raise HTTPException(409, ("sin_evidencia", "Ya no se observa la causa financiera al corte"))
+        nueva = actual.armar(alert_id)
+        for campo in ("titulo", "metricas", "impacto", "evidence_refs", "confianza", "severidad", "fecha_simulada"):
+            setattr(alerta, campo, getattr(nueva, campo))
+        for q in actual.consultas:
+            almacen.consultas[q.query_id] = q
+    elif alerta.data_version and fuente:
         snapshot = fuente(almacen.fecha_simulada)
         if alerta.cerrada_por_recompra:
             raise HTTPException(409, ('episodio_cerrado', 'El cliente ya recompró'))
@@ -539,16 +575,22 @@ def analizar(alert_id: str, tareas: BackgroundTasks) -> Alerta:
 
 
 @app.post("/alertas/{alert_id}/decision", response_model=Alerta, responses=RESPUESTAS_ERROR)
-@con_datos
 @atomico
 def decidir(alert_id: str, decision: DecisionHumana, tareas: BackgroundTasks) -> Alerta:
     alerta = _alerta_o_404(alert_id)
     paquete = almacen.paquetes.get(alert_id)
+    if decision.id_solicitud:
+        anterior = next((d for d in almacen.decisiones if d["alert_id"] == alert_id
+                         and d.get("id_solicitud") == decision.id_solicitud), None)
+        if anterior:
+            if any(anterior.get(k) != v for k, v in decision.model_dump(mode="json").items()):
+                raise HTTPException(409, ("identidad_en_conflicto", "La solicitud ya corresponde a otra decisión"))
+            return alerta
     if alerta.estado != EstadoAlerta.propuesta or paquete is None:
         raise HTTPException(409, ('transicion_invalida', 'Solo se decide sobre una propuesta disponible'))
     if alerta.estado_episodio not in ('activo', 'en_observacion'):
         raise HTTPException(409, ('episodio_cerrado', 'El episodio está cerrado'))
-    if (alerta.data_version or decision.version_paquete is not None) and decision.version_paquete != paquete.version_paquete:
+    if decision.version_paquete != paquete.version_paquete:
         raise HTTPException(409, ('version_obsoleta', 'Revise la versión vigente de la propuesta'))
     roles = {r for a in paquete.alternativas for r in a.roles_permitidos} or {'gerencia', 'cartera'}
     if decision.rol not in roles:
@@ -567,11 +609,13 @@ def decidir(alert_id: str, decision: DecisionHumana, tareas: BackgroundTasks) ->
             raise HTTPException(409, ('accion_no_permitida', str(exc))) from exc
     reanudar = orquestador is not None and orquestador.en_pausa(alert_id)
     alerta = almacen.alertas[alert_id]
-    if alerta.data_version and decision.decision != 'rechazar' and not reanudar:
+    if decision.decision != 'rechazar' and not reanudar:
         raise HTTPException(409, ('sin_pausa', 'El análisis debe terminar antes de decidir'))
     if reanudar:
         try:
             orquestador.validar_decision(alert_id, decision)
+        except FalloAgente as exc:
+            raise HTTPException(503, (exc.codigo, exc.mensaje)) from exc
         except AccionNoPermitida as exc:
             raise HTTPException(409, ("accion_no_permitida", str(exc))) from exc
     if decision.decision == 'editar':
@@ -606,7 +650,6 @@ def bitacora(alert_id: str | None = None) -> Bitacora:
 async def eventos() -> AsyncIterable[ServerSentEvent]:
     cola = almacen.suscribir()
     try:
-        # El primer byte permite que los clientes y proxies detecten la apertura del flujo SSE.
         yield ServerSentEvent(comment='conectado')
         while True:
             evento, datos = await cola.get()
@@ -646,7 +689,7 @@ def marcar_revisada(alert_id: str, entrada: RevisionNotificacion):
         raise HTTPException(409, ('dominio_incorrecto', 'Solo las notificaciones de venta bajo costo se marcan como revisadas'))
     if entrada.rol != 'gerencia':
         raise HTTPException(403, ('rol_no_permitido', 'La notificación es para la gerencia'))
-    if entrada.informe_generado_en and (alerta.informe is None or entrada.informe_generado_en != alerta.informe.generado_en):
+    if alerta.informe is None or entrada.informe_generado_en != alerta.informe.generado_en:
         raise HTTPException(409, ('informe_actualizado', 'El informe cambió; revise la versión actual antes de marcarla como revisada'))
     if alerta.estado_episodio == 'cerrado':
         return alerta
@@ -712,7 +755,6 @@ def actualizar_tarea(alert_id: str, paso_id: str, entrada: ActualizacionTarea):
 
 
 @app.post('/alertas/{alert_id}/oferta', response_model=DetalleAlerta)
-@con_datos
 @atomico
 def preparar_oferta(alert_id: str, solicitud: SolicitudOferta):
     from agentes.ofertas import simular
@@ -725,6 +767,9 @@ def preparar_oferta(alert_id: str, solicitud: SolicitudOferta):
     alternativa=next((a for a in paquete.alternativas if a.accion_id==solicitud.accion_id),None)
     if not alternativa or not alternativa.pasos:
         raise HTTPException(422,('plan_invalido','Seleccione un plan comercial con pasos'))
+    if orquestador is None or not orquestador.en_pausa(alert_id):
+        raise HTTPException(409, ('sin_pausa', 'Complete el análisis antes de preparar una oferta'))
+    _releer_fuente()
     snapshot=fuente(almacen.fecha_simulada)
     if snapshot.version!=paquete.data_version:
         raise HTTPException(409,('contexto_obsoleto','Los datos cambiaron; vuelva a analizar'))

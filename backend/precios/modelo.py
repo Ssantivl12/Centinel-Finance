@@ -31,7 +31,7 @@ def _matriz(filas: list[dict], niveles: dict[str, list], con_precio: bool) -> np
     if con_precio:
         cols.insert(0, np.log([f["precio_neto"] for f in filas]))
     for clave, nv in niveles.items():
-        cols += [np.array([f[clave] == n for f in filas], dtype=float) for n in nv[1:]]  # el primero es referencia
+        cols += [np.array([f[clave] == n for f in filas], dtype=float) for n in nv[1:]]
     return np.column_stack(cols)
 
 
@@ -71,10 +71,9 @@ def elasticidad_linea(reg: Registro, linea: str, corte: date) -> dict:
         beta, resid = _ajustar(X, y)
         n, k = X.shape
         xtx_inv = np.linalg.pinv(X.T @ X)
-        cov = xtx_inv @ (X.T * resid**2) @ X @ xtx_inv * n / max(n - k, 1)  # HC1
+        cov = xtx_inv @ (X.T * resid**2) @ X @ xtx_inv * n / max(n - k, 1)
         est, se = float(beta[0]), float(math.sqrt(max(cov[0, 0], 0)))
         r2 = round(float(1 - resid.var() / y.var()), 3) if y.var() > 0 else None
-        # Validación temporal (sin efecto mes: los meses de prueba no existen en el entrenamiento)
         meses = sorted({f["mes"] for f in filas})
         prueba_desde = meses[-config.ELASTICIDAD_MESES_PRUEBA] if len(meses) > config.ELASTICIDAD_MESES_PRUEBA + 2 else None
         if prueba_desde:
@@ -137,7 +136,7 @@ def proponer_precio(reg: Registro, sku: str, corte: date, alza_maxima: float | N
     topes = {f["segmento"]: float(f["tope_descuento_pct"]) for f in topes_q.filas}
 
     mezcla_q = None
-    for dias in (config.DIAS_DEMANDA, 120, 180, 365):  # se amplía hasta tener una demanda base estable
+    for dias in (config.DIAS_DEMANDA, 120, 180, 365):
         mezcla_q = reg.ejecutar("mezcla_segmentos_sku", corte, sku=sku, dias=dias)
         if sum(f["lineas"] for f in mezcla_q.filas) >= config.MIN_LINEAS_DEMANDA:
             break

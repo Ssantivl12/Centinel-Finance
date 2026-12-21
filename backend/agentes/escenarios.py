@@ -1,5 +1,5 @@
 """Registro de escenarios: agregar un tipo de alerta es registrar sus consultas, acciones y políticas aquí,
-sin tocar el grafo. Guía: docs/guia-agregar-escenario.md."""
+sin tocar el grafo. Guía: docs/guias/agregar-un-modulo.md."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -24,14 +24,12 @@ from vigia.mora import consulta_deteccion
 class Escenario:
     tipo: TipoAlerta
     contexto: str
+    modulo_politicas: str
     politicas: tuple[Extracto, ...]
     consultas: Callable[[psycopg.Connection, Alerta], list[ConsultaRegistrada]]
     alternativas: Callable[[dict[str, ConsultaRegistrada]], list[Alternativa]]
-    # Evidencia calculada sobre el snapshot al corte (CSV o vistas), sin SQL propio del escenario.
     desde_snapshot: Callable[[Any, Alerta], list[ConsultaRegistrada]] | None = None
-    # Con base de datos usa `consultas` (SQL) y el snapshot solo queda de respaldo sin base de datos.
     prefiere_sql: bool = False
-    # Preguntas adicionales para el evaluador: (alternativas, consultas) -> (estado, preguntas noul).
     preguntas_jev: Callable[[list[Alternativa], dict[str, ConsultaRegistrada]], tuple[dict, dict]] | None = None
 
 
@@ -42,22 +40,25 @@ EVIDENCIA_CARTERA = (
     "con su puesto entre los clientes; si dice sin_modelo, no lo uses.")
 
 
-def _consultas_cartera(conexion: psycopg.Connection, alerta: Alerta) -> list[ConsultaRegistrada]:
+def bases_cartera(conexion: psycopg.Connection, alerta: Alerta) -> list[ConsultaRegistrada]:
     """Misma evidencia para todos los casos de cartera de un cliente: tendencia, antigüedad, exposición y modelo."""
     cliente, corte = alerta.entidad.entidad_id, alerta.fecha_simulada
-    return [consulta_deteccion(conexion, cliente, corte), *consultas_mora(conexion, cliente, corte),
-            *riesgo_mora(conexion, cliente, corte)]
+    return [consulta_deteccion(conexion, cliente, corte), *consultas_mora(conexion, cliente, corte)]
+
+
+def _consultas_cartera(conexion: psycopg.Connection, alerta: Alerta) -> list[ConsultaRegistrada]:
+    return [*bases_cartera(conexion, alerta), *riesgo_mora(conexion, alerta.entidad.entidad_id, alerta.fecha_simulada)]
 
 
 def _cartera(tipo: TipoAlerta, contexto: str) -> Escenario:
-    return Escenario(tipo=tipo, contexto=f"{contexto} {EVIDENCIA_CARTERA}", politicas=FIN_POL_004,
+    return Escenario(tipo=tipo, modulo_politicas="mora", contexto=f"{contexto} {EVIDENCIA_CARTERA}", politicas=FIN_POL_004,
                      consultas=_consultas_cartera, alternativas=alternativas_mora,
                      desde_snapshot=consultas_mora_snapshot, prefiere_sql=True)
 
 
 ESCENARIOS: dict[TipoAlerta, Escenario] = {
     TipoAlerta.cliente_en_fuga: Escenario(
-        tipo=TipoAlerta.cliente_en_fuga,
+        tipo=TipoAlerta.cliente_en_fuga, modulo_politicas="churn",
         contexto=("Caso comercial independiente: interrupción o deterioro parcial, no abandono confirmado. "
                   "La mora tiene su propio expediente. Investiga relaciones sin asumir causalidad. "
                   "Distingue actividad residual, ticket, frecuencia, mezcla y migración interna; "
@@ -69,11 +70,11 @@ ESCENARIOS: dict[TipoAlerta, Escenario] = {
                   "No hay CRM, motivo de salida ni evidencia causal: etiqueta la causa como hipótesis o desconocida. "
                   "Una aprobación no demuestra éxito; una exposición no es recuperación garantizada."),
         politicas=(*FIN_POL_004, *COM_POL_002, *OPE_POL_007),
-        consultas=lambda conexion, alerta: [],  # EvidenciaCliente proporciona métricas y herramientas al corte.
+        consultas=lambda conexion, alerta: [],
         alternativas=alternativas_retencion,
     ),
     TipoAlerta.descuento_fuera_politica: Escenario(
-        tipo=TipoAlerta.descuento_fuera_politica,
+        tipo=TipoAlerta.descuento_fuera_politica, modulo_politicas="descuentos",
         contexto=descuentos.CONTEXTO,
         politicas=COM_POL_002,
         consultas=lambda conexion, alerta: [],
@@ -81,7 +82,7 @@ ESCENARIOS: dict[TipoAlerta, Escenario] = {
         desde_snapshot=descuentos.evidencia,
     ),
     TipoAlerta.margen_erosion: Escenario(
-        tipo=TipoAlerta.margen_erosion,
+        tipo=TipoAlerta.margen_erosion, modulo_politicas="pricing",
         contexto=margen.CONTEXTO_MARGEN,
         politicas=(*OPE_POL_007, *COM_POL_002),
         consultas=lambda conexion, alerta: [],
@@ -89,7 +90,7 @@ ESCENARIOS: dict[TipoAlerta, Escenario] = {
         desde_snapshot=margen.evidencia,
     ),
     TipoAlerta.quiebre_stock: Escenario(
-        tipo=TipoAlerta.quiebre_stock,
+        tipo=TipoAlerta.quiebre_stock, modulo_politicas="inventario",
         contexto=quiebre.CONTEXTO,
         politicas=OPE_POL_007,
         consultas=lambda conexion, alerta: [],
@@ -98,14 +99,13 @@ ESCENARIOS: dict[TipoAlerta, Escenario] = {
         preguntas_jev=quiebre.preguntas_jev,
     ),
     TipoAlerta.precio_fuera_lista: Escenario(
-        tipo=TipoAlerta.precio_fuera_lista,
+        tipo=TipoAlerta.precio_fuera_lista, modulo_politicas="pricing",
         contexto=margen.CONTEXTO_PRECIO,
         politicas=(*OPE_POL_007, *COM_POL_002),
         consultas=lambda conexion, alerta: [],
         alternativas=margen.alternativas_margen,
         desde_snapshot=margen.evidencia,
     ),
-    # Cartera: evidencia SQL (tendencia, antigüedad, exposición y modelo ML); el snapshot solo sin base de datos.
     **{e.tipo: e for e in (
         _cartera(TipoAlerta.mora_creciente,
                  "Un cliente paga cada vez más tarde frente a su propio histórico. Interesa si el deterioro es sostenido, "

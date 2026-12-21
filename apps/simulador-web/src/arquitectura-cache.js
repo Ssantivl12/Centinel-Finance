@@ -2,8 +2,6 @@ import * as T from "three";
 
 export const CAPA_ARQUITECTURA = 1;
 
-// En renderizado por CPU se conserva color y profundidad. Un actor puede quedar delante
-// o detrás de la arquitectura usando la misma prueba de profundidad que en un dibujo completo.
 export function cacheDeArquitectura(renderer, escena, camara) {
   const plano = new T.PlaneGeometry(2, 2);
   const destino = new T.WebGLRenderTarget(1, 1, {

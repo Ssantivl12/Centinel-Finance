@@ -40,7 +40,6 @@ def al_corte(diario, corte):
             hoy[f'{campo}_{n}d'] = sumas['ventas_cop' if campo == 'ventas' else campo].reindex(hoy.index).fillna(0)
     hoy['tendencia_7_30'] = hoy.demanda_7d / 7 - hoy.demanda_30d / 30
     hoy['tendencia_30_90'] = hoy.demanda_30d / 30 - hoy.demanda_90d / 90
-    # ABC de ventas monetarias de los últimos 90 días al origen. No lee productos.clase_abc.
     ventas = hoy.groupby(level='sku').ventas_90d.sum().sort_values(ascending=False, kind='stable')
     proporcion_previa = (ventas.cumsum() - ventas) / ventas.sum() if ventas.sum() else ventas * 0 + 1
     abc = proporcion_previa.map(lambda p: 'A' if p < .8 else 'B' if p < .95 else 'C')
@@ -56,7 +55,7 @@ def filas_origen(diario, corte, meses, *, etiquetas=False):
     filas = []
     for h, inicio, fin in periodos(corte, meses):
         if etiquetas and fin > diario.fecha.max():
-            continue  # Nunca entrenar con un mes cuya etiqueta esté incompleta.
+            continue
         frame = base.copy()
         frame['inicio'], frame['fin'], frame['horizonte'] = inicio, fin, h
         frame['dias_periodo'], frame['mes_objetivo'] = (fin - inicio).days + 1, inicio.month

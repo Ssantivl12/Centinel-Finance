@@ -150,7 +150,6 @@ class SimulacionQuiebre:
                 ruta_id = "ruta_original" if hito == "fin_despacho_original" else "ruta_recuperacion"
                 self._revisar_ruta(caso, ruta_id, "Terminó la ventana sin salida confirmada")
             case "traslado":
-                # El traslado tardío usa las unidades de la OC original habilitadas en B.
                 caso.traslado_unidades = caso.recepciones["REC-B-01"].habilitadas
                 self._registrar(caso, hito, {
                     "recepcion_id": "REC-B-01", "origen": "B", "destino": "A", "unidades": caso.traslado_unidades,

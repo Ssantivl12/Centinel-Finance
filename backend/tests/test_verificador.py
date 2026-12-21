@@ -49,7 +49,7 @@ def test_cifra_inventada_no_pasa():
 
 def test_decimal_con_punto_no_pasa():
     total, fallas = verificar_textos(["Paga a 65.9 días."], permitidos_globales(CONSULTAS, []))
-    assert fallas  # obliga a usar coma decimal y a reintentar
+    assert fallas
 
 
 def test_analisis_valido_pasa_con_cifras_de_consultas_y_politica():

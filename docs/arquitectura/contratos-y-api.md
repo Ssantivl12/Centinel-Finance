@@ -1,16 +1,17 @@
 # Contratos y API actuales
 
-Fuente de verdad: [modelos Pydantic](../backend/contratos/) y [OpenAPI exportado](../backend/openapi.json). API 0.2.0, revisión del 2026-10-03. Esta guía resume el comportamiento; los campos, valores por defecto y validaciones completos viven en el esquema.
+Fuente de verdad: [modelos Pydantic](../../backend/contratos) y [OpenAPI exportado](../../backend/openapi.json). API 0.3.0. La tabla cubre las 51 operaciones del esquema. Esta guía resume el comportamiento; los campos, valores por defecto y validaciones completos viven en el esquema.
 
 ## Contratos
 
 | Archivo | Función |
 |---|---|
-| `alerta.py` | Tipos, estados, entidad, impacto, métricas, detector y episodio; Alerta 2.1 con `InformeGerente` opcional y tipo de impacto `perdida_realizada` |
+| `alerta.py` | Tipos, estados, entidad, impacto, métricas, detector y episodio; Alerta 2.2 con `fin_senal`, `InformeGerente` opcional y tipo de impacto `perdida_realizada` |
 | `consulta.py` | Evidencia registrada: consulta, corte, parámetros y resultados |
 | `paquete.py` | Causa, afirmaciones, alternativas, recomendación, verificación, trazas, evaluación de beneficio opcional y decisión humana |
 | `seguimiento.py` | Registro comercial, cierre, resultado de tareas y revisión de notificaciones |
 | `cartera.py` | Control financiero al corte: tramos, clientes, disparadores y expedientes |
+| `consumo.py` | Consumo desglosado por modelo y llamadas sin tarifa conocida |
 | `chat.py` | Solicitud/respuesta de chat y configuración de demo |
 | `oferta.py`, `ejecucion.py` | Oferta comercial validada y artefactos/ejecuciones sandbox |
 | `pricing.py` | Solicitud de costo, curva, escenarios, confianza y resultado de simulación |
@@ -31,19 +32,21 @@ Fechas de negocio en ISO; horas de eventos con zona horaria. Moneda COP. Los con
 | POST | `/simulacion/avanzar` | `dias` entre 1 y 31; barridos de snapshot por día y Vigía SQL de cartera en el día final. El monitor revisa cada horizonte cruzado en su fecha exacta. Programa análisis de nuevas alertas de Bandeja. 503 `datos_no_disponibles` si el Vigía o la base fallan, con reversión del avance |
 | POST | `/corte/actualizar` | Lleva el estado al último día con datos o, si ya está ahí, repite la detección: Vigía SQL de cartera, verificaciones vencidas y barridos de snapshot; analiza las alertas nuevas de Bandeja. 503 sin fuente. La API lo ejecuta también al arrancar si el estado está atrasado |
 | POST | `/simulacion/evaluar` | Barrido de churn, descuentos, margen, quiebre y ventas bajo costo al corte actual; 503 sin fuente. La mora la detecta el Vigía SQL al avanzar |
-| POST | `/ventas/evaluar` | Evalúa solo ventas bajo costo en la fuente al reloj actual; emite notificaciones y programa informes sin esperar a Claude. Idempotente si no cambian las ventas |
-| POST | `/alertas/{alert_id}/revisada` | Gerencia da por recibida una notificación de venta bajo costo; usuario, rol, nota opcional y `informe_generado_en` opcional (409 si la versión cambió) |
+| POST | `/ventas/evaluar` | Evalúa solo ventas bajo costo en la fuente al reloj actual; emite notificaciones y programa informes sin esperar al proveedor de IA. Idempotente si no cambian las ventas |
+| POST | `/alertas/{alert_id}/revisada` | Gerencia da por recibida una notificación de venta bajo costo; usuario, rol, nota opcional y `informe_generado_en` obligatorio (409 si la versión cambió) |
 | POST | `/simulacion/reiniciar` | `dia` opcional; reinicia estado de demo, no ejecuta barrido; con día inicial descarta las alertas de ejemplo posteriores |
 | GET | `/alertas` | Filtros `estado`, `bandeja`, `tipo`, `severidad`; orden por importe e importe agregado con deduplicación de exposición |
 | GET | `/alertas/{alert_id}` | Alerta, paquete si existe, consultas referenciadas, `ejecuciones` y `verificaciones` (resultado a 7, 30 y 60 días de la ejecución, para cartera y churn) |
+| GET | `/alertas/{alert_id}/expediente` | Alerta de origen y relaciones directas en ambos sentidos, con detalle, pasos disponibles, seguimientos y eventos desde el último reinicio. La integridad se comprueba sobre toda la bitácora |
 | POST | `/alertas/{alert_id}/analizar` | Respuesta 202 y análisis en segundo plano; solo escenarios registrados |
-| POST | `/alertas/{alert_id}/decision` | Aprobar, editar o rechazar según el contrato y estado |
+| POST | `/alertas/{alert_id}/decision` | Aprobar, editar o rechazar con `version_paquete` obligatoria e `id_solicitud` opcional |
 | GET | `/alertas/{alert_id}/seguimientos` | Registros comerciales (contactos y observaciones); el resultado a 7, 30 y 60 días está en `verificaciones` del detalle |
 | POST | `/alertas/{alert_id}/seguimientos` | Registro comercial de churn; respuesta 201 |
 | GET | `/bitacora` | Filtro opcional `alert_id`, eventos y verificación de integridad |
 | GET | `/eventos` | SSE del proceso de la API |
-| POST | `/chat` | Asistente de solo lectura con historial de la conversación y respuesta SSE con evidencia. Un clasificador (Haiku) responde con un mensaje fijo los temas ajenos al negocio y los intentos de manipulación; Claude elige entre buscar en las políticas (pgvector, o texto si no hay índice), el catálogo fijo de consultas, el resumen de alertas y los controles; toda cifra de la respuesta debe estar en lo consultado. Sin modelo disponible responde con el catálogo local (`modo: catalogo`) |
+| POST | `/chat` | Asistente de solo lectura con historial de la conversación y respuesta SSE con evidencia. Un clasificador responde con un mensaje fijo los temas ajenos al negocio y los intentos de manipulación; El asistente elige entre buscar en las políticas (pgvector, o texto si no hay índice), el catálogo fijo de consultas, el resumen de alertas y los controles; toda cifra de la respuesta debe estar en lo consultado. Sin modelo disponible responde con el catálogo local (`modo: catalogo`) |
 | GET | `/config` | Reglas, autoridades simuladas y autonomía Propone |
+| GET | `/consumo-ia` | Llamadas, tokens y costo estimado por modelo. Consulta [qué incluye el cálculo](ia-y-consumo.md) |
 | POST | `/alertas/{alert_id}/oferta` | Oferta validada y nueva versión de propuesta |
 | POST | `/alertas/{alert_id}/tareas/{paso_id}` | Registrar realización o fallo con dependencias |
 | POST | `/alertas/{alert_id}/cierre` | Cierra `estado_episodio` de `cliente_en_fuga` o `mora_creciente` con motivo y evidencia actual; no cambia por sí solo `estado` del flujo |
@@ -97,14 +100,16 @@ SSE transmite creación/estado de alertas, pasos de agentes y registros de activ
 
 Ventas bajo costo emite `notificacion` con `alert_id`, vendedor, fecha, pérdida del día, acumulado y gravedad; `informe_actualizado` al terminar la redacción y `notificacion_revisada` al acusar recibo. El informe permanece en el detalle aunque se pierda el aviso SSE. `total_en_riesgo_cop` excluye `perdida_realizada`: es pérdida facturada, no exposición futura. Los consumidores de Alerta 2.1 deben reconocer ese nuevo valor del enum.
 
-`DetalleAlerta.ejecuciones` expone artefactos tipados. Las decisiones no pueden cambiar parámetros al aprobar. La exigencia automática de versión/corte/huella está ligada a `data_version`; si el cliente envía `version_paquete`, la API también compara esa versión. Las alertas financieras SQL no llevan `data_version`, por lo que no se debe asumir protección idéntica a los escenarios de snapshot.
+Para migrar a la API 0.3.0, lee el detalle antes de decidir. Envía la `version_paquete` revisada para toda decisión y el instante `informe_generado_en` para el acuse de bajo costo. Omitirlos devuelve 422 y una versión distinta devuelve 409. Al editar o aprobar debe existir una pausa del orquestador. La aprobación conserva los parámetros guardados. Antes de la ejecución se vuelven a comprobar episodio, corte, política y huella de evidencia, incluida Cartera SQL. Ante un bloqueo, consulta el expediente y solicita otro análisis.
+
+Si se pierde la respuesta a una decisión, repite el cuerpo original con el mismo `id_solicitud` enviado inicialmente. El servidor devuelve el estado actual de la alerta sin duplicar la orden. Reutilizar la clave con otro contenido para la misma alerta devuelve 409. `DetalleAlerta.ejecuciones` conserva los artefactos. El expediente agrupa las relaciones directas sin sumar exposiciones ni delegar la autoridad de un área a otra.
 
 `GET /alertas/{alert_id}/seguimientos` devuelve `registros`. Las mediciones a 7/30/60 días desde la ejecución están en `verificaciones`, con resultados `en_curso`, `resuelta` o `sin_resolver`. El monitor genera revisiones hasta el fin del dataset, el 2026-09-30.
 
 ## Actualizar un contrato
 
 1. Cambia el modelo Pydantic, considera su compatibilidad y comunica el cambio a consumidores. Versiona los contratos que exponen `version_schema`.
-2. Desde `backend/`: `uv run python -m plataforma.exportar_openapi`.
+2. Desde `backend/`: `uv run --frozen --python 3.12 python -m plataforma.exportar_openapi`.
 3. Ejecuta las pruebas de los endpoints y comprueba el contrato generado en `backend/openapi.json`.
 
 Los modelos Pydantic definen el esquema que exporta OpenAPI.

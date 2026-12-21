@@ -20,7 +20,7 @@ def resumir(eventos, *, persistente: bool) -> ConsumoIA:
             grupo.costo_usd += d['costo_usd']
         fechas.append(evento.en)
     proveedores = []
-    for nombre in ('claude', 'jev'):
+    for nombre in ('claude', 'jev', 'openai'):
         modelos = sorted((m for m in grupos.values() if m.proveedor == nombre), key=lambda m: m.modelo)
         for m in modelos:
             m.costo_usd = round(m.costo_usd, 9)

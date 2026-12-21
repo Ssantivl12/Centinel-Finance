@@ -55,7 +55,6 @@ class EnrutadorTest(unittest.TestCase):
             generar = ("generar", "--inicio", "2026-11-23", "--dias", "1", "--historial", "0", "--corrida", "caso")
             en_lotes = ("--via", "lago", "--lago", str(lago), "--minutos-lote", "30")
             cli(*generar, *en_lotes, "--evaluacion", str(privado))
-            # Un productor reiniciado recupera su semilla privada y repone los lotes faltantes.
             lotes = sorted((lago / "caso").glob("*.jsonl"))
             lotes[-1].unlink()
             cli(*generar, *en_lotes, "--evaluacion", str(privado))

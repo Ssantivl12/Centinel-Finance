@@ -68,7 +68,6 @@ def alerta(**kw):
 
 alertas, paquetes = [], []
 
-# ---------- S2 mora creciente: C0496
 q_tend, tend = run("tendencia_dias_pago", {"cliente_id": "C0496"}, f"""
 SELECT strftime(date_trunc('month', f.fecha_factura), '%Y-%m') AS mes, round(avg(p.fecha_pago - f.fecha_factura), 1) AS dias_pago_prom,
  count(*) AS facturas_pagadas FROM facturas f JOIN pagos p USING (factura_id)
@@ -156,7 +155,6 @@ paquetes.append({
     "verificacion": {"cifras_verificadas": 6, "cifras_no_verificadas": [], "resultado": "ok"},
     "trazas": None, "creado_en": NOW})
 
-# ---------- S1 margen Hogar
 q_marg, marg = run("historial_margen_linea", {"linea": "Hogar", "semanas": 12}, f"""
 SELECT strftime(date_trunc('week', fecha), '%Y-%m-%d') AS semana, round(100 * (1 - sum(costo_total) / sum(valor_neto)), 2) AS margen_pct
 FROM v_ventas WHERE linea = 'Hogar' AND fecha <= {C} GROUP BY 1 ORDER BY 1 DESC LIMIT 12""")
@@ -193,7 +191,6 @@ alertas.append(alerta(
     alertas_agrupadas=len(skus),
     detector={"detector_id": "margen_linea", "detector_version": "ejemplo-0"}, estado="en_analisis"))
 
-# ---------- S3 quiebre de stock P0119 BOD-MDE
 q_cob, cob = run("estado_inventario", {"sku": "P0119", "bodega_id": "BOD-MDE"}, f"""
 WITH dem AS (SELECT avg(salidas) d FROM inventario_diario WHERE sku = 'P0119' AND bodega_id = 'BOD-MDE' AND fecha > {C} - 30 AND fecha <= {C})
 SELECT i.sku, p.nombre, p.clase_abc, i.existencia_final AS existencia, round(dem.d, 1) AS demanda_prom_30d,
@@ -222,7 +219,6 @@ alertas.append(alerta(
     politica_refs=[{"codigo": "OPE-POL-007", "seccion": "2"}, {"codigo": "OPE-POL-007", "seccion": "3"}],
     detector={"detector_id": "cobertura_inventario", "detector_version": "ejemplo-0"}, estado="nueva"))
 
-# ---------- S4 descuentos V03
 q_desc, desc = run("descuentos_por_vendedor", {"vendedor_id": "V03"}, f"""
 SELECT v.vendedor_id, count(*) AS lineas, count(DISTINCT date_trunc('week', v.fecha)) AS semanas, strftime(min(v.fecha), '%Y-%m-%d') AS desde,
  CAST(round(sum(v.cantidad * v.precio_unitario * (v.descuento_pct - t.tope_descuento_pct) / 100)) AS BIGINT) AS descuento_en_exceso_cop
@@ -242,7 +238,6 @@ alertas.append(alerta(
     alertas_agrupadas=d4["semanas"],
     detector={"detector_id": "descuentos_vendedor", "detector_version": "ejemplo-0"}, estado="nueva"))
 
-# ---------- S5 cliente en fuga C0061
 q_act, act = run("actividad_cliente", {"cliente_id": "C0061"}, f"""
 WITH p AS (SELECT fecha, fecha - lag(fecha) OVER (ORDER BY fecha) g FROM pedidos WHERE cliente_id = 'C0061' AND estado <> 'Cancelado' AND fecha <= {C})
 SELECT count(*) AS pedidos, round(avg(g), 1) AS intervalo_prom_dias, round(stddev(g) / avg(g), 2) AS coef_variacion,
@@ -265,7 +260,6 @@ alertas.append(alerta(
     evidence_refs=[q_act, q_v5],
     detector={"detector_id": "actividad_cliente", "detector_version": "ejemplo-0"}, estado="nueva"))
 
-# ---------- Candidato oculto: P0097 precio fuera de lista
 q_pfl, pfl = run("precio_vs_lista", {"sku": "P0097"}, f"""
 SELECT d.sku, pr.nombre, count(*) AS lineas, strftime(min(p.fecha), '%Y-%m-%d') AS desde, strftime(max(p.fecha), '%Y-%m-%d') AS hasta,
  round(avg(d.precio_unitario / d.precio_lista - 1) * 100, 1) AS pct_vs_lista, count(DISTINCT p.vendedor_id) AS vendedores,
@@ -285,7 +279,6 @@ alertas.append(alerta(
     evidence_refs=[q_pfl], politica_refs=[{"codigo": "COM-POL-002", "seccion": "4"}],
     detector={"detector_id": "precio_vs_lista", "detector_version": "ejemplo-0"}, estado="nueva"))
 
-# ---------- Digest: cartera vencida rutinaria C0063
 q_dg, dg = run("exposicion_cliente", {"cliente_id": "C0063"}, f"""
 WITH pag AS (SELECT factura_id, sum(valor) pagado FROM pagos WHERE fecha_pago <= {C} GROUP BY 1)
 SELECT f.cliente_id, CAST(round(sum(CASE WHEN fecha_vencimiento < {C} THEN valor_total - coalesce(pagado, 0) ELSE 0 END)) AS BIGINT) AS saldo_vencido_cop,
